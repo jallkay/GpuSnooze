@@ -30,6 +30,11 @@ namespace GpuSnooze
         static int Main(string[] args)
         {
             if (args.Length == 2 && args[0] == "--pictures") return Pictures.Make(args[1]);
+            if (args.Length == 1 && args[0] == "--admin-install") // part of install-test.ps1
+            {
+                if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") { Console.WriteLine("Only on GitHub Actions."); return 1; }
+                return Admin.PutInPlace("battery");
+            }
             bool plans = Array.IndexOf(args, "--plans") >= 0; // also makes, changes and deletes two unused power plans
             string dir = Path.Combine(Path.GetTempPath(), "GpuSnooze-tests-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             Paths.Data = dir;

@@ -144,7 +144,12 @@ namespace GpuSnooze
 
         static int Install(string mode)
         {
-            if (Hdmi.Devices().Count == 0) return NoDevice;
+            return Hdmi.Devices().Count == 0 ? NoDevice : PutInPlace(mode);
+        }
+
+        // Apart, so the tests can run it on a PC without the device.
+        internal static int PutInPlace(string mode)
+        {
             HdmiState state = Hdmi.Load(); // an older version of this fix may already have turned devices off
             state.Mode = mode;
             state.Helper = HelperVersion;
