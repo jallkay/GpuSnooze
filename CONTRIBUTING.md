@@ -4,7 +4,7 @@
 
 ## Code
 
-`powershell -ExecutionPolicy Bypass -File build.ps1` builds it and runs the tests. There's nothing to install. `bin\tests.exe --plans` also tries the power plan code on two unused plans, and deletes them afterwards.
+`powershell -ExecutionPolicy Bypass -File build.ps1` builds it and runs the tests. There's nothing to install. `bin\tests.exe --plans` also tries the power plan code on two unused plans, and deletes them afterwards. GitHub also runs `tests/install-test.ps1` on every change: it installs, updates and uninstalls the app on a throwaway PC. It won't run on yours.
 
 - It has to compile with the C# compiler that comes with Windows, which means C# 5: no `$"..."`, `?.`, `nameof` or `out var`.
 - **Never wake the GPU.** No NVML, NVAPI, `nvidia-smi` or DirectX device creation.

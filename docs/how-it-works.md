@@ -88,8 +88,8 @@ Each release has a `SHA256SUMS.txt`. Compare it with:
 Get-FileHash .\GpuSnooze.exe
 ```
 
-To confirm the exe was built by GitHub from this source, use the [GitHub CLI](https://cli.github.com), with this repository's name:
+To confirm the exe was built by GitHub from this source, use the [GitHub CLI](https://cli.github.com):
 
 ```powershell
-gh attestation verify GpuSnooze.exe --repo OWNER/REPO
+gh attestation verify GpuSnooze.exe --repo jallkay/GpuSnooze
 ```
