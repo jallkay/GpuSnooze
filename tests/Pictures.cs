@@ -1,0 +1,159 @@
+// Draws the pictures in the README, with made-up data:  bin\tests.exe --pictures docs\images
+// The window is opened off the edge of the screen, so nothing flashes up.
+
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+namespace GpuSnooze
+{
+    class ExampleMonitor : Monitor
+    {
+        readonly View view;
+        public ExampleMonitor(Settings s, View v) : base(s) { view = v; }
+        public override View Look() { return view; }
+    }
+
+    static class Pictures
+    {
+        [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
+
+        static Suspect S(string key, string label, int total, int hits, Confidence level)
+        {
+            Suspect s = new Suspect();
+            s.Key = key; s.Label = label; s.Total = total; s.Hits = s.Clear = hits; s.Chance = 0.03; s.Level = level;
+            return s;
+        }
+
+        static void AddWake(View v, DateTime t, double seconds, double cost, string before, string holders, string active)
+        {
+            Wake w = new Wake();
+            w.Start = t; w.AwakeSeconds = seconds; w.OnBattery = true; w.ExtraWh = cost;
+            if (before != null) w.Before.AddRange(before.Split(';'));
+            if (holders != null) w.Holders.AddRange(holders.Split(';'));
+            if (active != null) w.Active.AddRange(active.Split(';'));
+            v.Wakes.Insert(0, w);
+        }
+
+        static View Example()
+        {
+            DateTime now = DateTime.Now;
+            Random r = new Random(3);
+            View v = new View();
+            v.HasGpu = v.HasOtherGpu = v.OnBattery = true;
+            v.GpuName = "NVIDIA GeForce RTX 3070 Laptop GPU";
+            v.Power = GpuPower.Asleep;
+            v.Pct = 71; v.Watts = 9.2; v.RemainWh = 41.5; v.FullWh = 58.4; v.DesignWh = 61.6; v.Chance = 0.03; v.RefreshNow = 60;
+            v.Rates.AddRange(new int[] { 60, 165 });
+            ScreenInfo panel = new ScreenInfo();
+            panel.Kind = "internal"; panel.Internal = true;
+            v.Screens.Add(panel);
+            v.Suspects.Add(S("app:zoom", "Zoom", 6, 6, Confidence.Likely));
+            v.Suspects.Add(S("dev:sound", "A sound device connected or disconnected", 5, 4, Confidence.Likely));
+            v.Suspects.Add(S("front:teams", "Teams", 9, 3, Confidence.Possible));
+            List<Minute> minutes = new List<Minute>();
+            for (int i = 24 * 60 * 5; i > 0; i--)
+            {
+                DateTime t = now.AddMinutes(-i);
+                double h = t.TimeOfDay.TotalHours;
+                bool battery = i <= 170 || (i > 1440 && h > 13 && h < 17), awake = r.Next(i <= 170 ? 24 : 40) == 0;
+                if (i > 170 && (h < 8 || h > 23)) continue; // asleep overnight
+                Minute m = new Minute();
+                m.T = t; m.Battery = battery; m.Watts = battery ? 8.8 + r.NextDouble() * 1.5 + 0.55 * (i / 1440) : double.NaN;
+                if (awake) { m.Wakes = 1; m.AwakeSeconds = 4 + r.Next(12); if (battery) m.Watts += 5; }
+                minutes.Add(m);
+            }
+            AddWake(v, now.AddMinutes(-160), 12, 0.11, "Zoom started", null, "Zoom;Windows Defender");
+            AddWake(v, now.AddMinutes(-122), 4, 0.07, "A sound device connected or disconnected;A Bluetooth device connected or disconnected", null, "Windows Audio (Windows service)");
+            AddWake(v, now.AddMinutes(-100), 12, 0.10, "Zoom started", null, "Zoom");
+            AddWake(v, now.AddMinutes(-74), 3, 0.07, "You switched to Teams", "Teams", "Teams;Edge WebView");
+            AddWake(v, now.AddMinutes(-40), 12, 0.12, "Zoom started", null, "Zoom");
+            AddWake(v, now.AddMinutes(-18), 4, 0.07, "A sound device connected or disconnected", null, "Windows Audio (Windows service)");
+            Monitor.Summarise(v, minutes, null, double.NaN, now);
+            return v;
+        }
+
+        static Finding F(Level level, string title, string detail, string evidence, string action)
+        {
+            Finding f = new Finding();
+            f.Id = title; f.Level = level; f.Title = title; f.Detail = detail; f.Evidence = evidence;
+            if (action != null) { f.ActionText = action; f.Action = delegate { return null; }; }
+            return f;
+        }
+
+        // The wording is the real check-up's; only the results are made up.
+        static List<Finding> Findings()
+        {
+            List<Finding> l = new List<Finding>();
+            l.Add(F(Level.Fix, "Zoom is waking the GPU", "Started 6 times; the GPU woke every time. A random moment is followed by a wake 3% of the time.", "Measured on this laptop in the last week.", "See what to do"));
+            l.Add(F(Level.Fix, "NVIDIA HDMI sound can wake the GPU", "Windows opens every sound device when any of them changes, such as Bluetooth headphones connecting. Opening NVIDIA's HDMI sound device powers up the whole GPU. This turns that device off on battery and back on when you plug in. You'd lose sound to a monitor or TV on the NVIDIA port while on battery, but not the picture.", "Measured: opening it woke the GPU 3 times out of 3. The laptop's own sound chip, 0 out of 3.", "Turn it off on battery"));
+            l.Add(F(Level.Fix, "Steam starts with Windows", "Its built-in browser can hold the NVIDIA GPU awake the whole time it's open. This stops it starting by itself. You can still open it whenever you like.", "Measured: Steam and Epic running in the background kept the GPU awake at about 11 W.", "Stop it starting"));
+            l.Add(F(Level.Good, "Your screen runs on the built-in graphics", "The NVIDIA GPU is free to sleep.", null, null));
+            l.Add(F(Level.Good, "The NVIDIA App isn't running", "Its background service is a common cause of regular wakes.", null, null));
+            return l;
+        }
+
+        static void Save(Form f, string path)
+        {
+            using (Bitmap b = new Bitmap(f.Width, f.Height))
+            {
+                using (Graphics g = Graphics.FromImage(b)) { IntPtr dc = g.GetHdc(); PrintWindow(f.Handle, dc, 2); g.ReleaseHdc(dc); }
+                int edge = SystemInformation.FrameBorderSize.Width + 4; // the invisible resize border
+                using (Bitmap c = b.Clone(new Rectangle(edge, 0, b.Width - 2 * edge, b.Height - edge), b.PixelFormat)) c.Save(path, ImageFormat.Png);
+            }
+            Console.WriteLine(path);
+        }
+
+        static void Settle(int ms)
+        {
+            DateTime end = DateTime.Now.AddMilliseconds(ms);
+            while (DateTime.Now < end) { Application.DoEvents(); System.Threading.Thread.Sleep(15); }
+        }
+
+        public static int Make(string dir)
+        {
+            string data = Path.Combine(Path.GetTempPath(), "GpuSnooze-pictures-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Paths.Data = data;
+            Directory.CreateDirectory(dir);
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            try
+            {
+                Settings s = new Settings(Paths.Settings);
+                View v = Example();
+                foreach (bool dark in new bool[] { false, true })
+                    using (MainForm f = new MainForm(s, new ExampleMonitor(s, v), null, "Razer Blade 16"))
+                    {
+                        f.UseTheme(dark);
+                        f.StartPosition = FormStartPosition.Manual;
+                        f.ShowInTaskbar = false;
+                        f.Location = new Point(-6000, 0);
+                        f.Checks = Findings;
+                        f.FindTask = delegate(string app, string path)
+                        {
+                            List<TaskInfo> l = new List<TaskInfo>();
+                            if (app != "zoom") return l;
+                            TaskInfo t = new TaskInfo();
+                            t.Path = "\\Example"; t.Name = "ZoomUpdateTaskUser"; t.Every = "every hour"; t.Enabled = true;
+                            l.Add(t);
+                            return l;
+                        };
+                        f.Go("now");
+                        f.Show();
+                        foreach (string page in new string[] { "now", "wakes", "checkup", "saver", "keyboard", "settings" })
+                        {
+                            f.Go(page);
+                            Settle(500);
+                            Save(f, Path.Combine(dir, page + (dark ? "-dark" : "") + ".png"));
+                        }
+                    }
+            }
+            finally { Directory.Delete(data, true); }
+            return 0;
+        }
+    }
+}

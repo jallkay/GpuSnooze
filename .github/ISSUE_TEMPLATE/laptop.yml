@@ -1,0 +1,23 @@
+name: How it went on my laptop
+description: Good or bad, this is the most useful thing you can tell us
+labels: [laptop report]
+body:
+  - type: input
+    id: model
+    attributes: { label: Laptop, placeholder: "Razer Blade 16 (2023), RTX 4080" }
+    validations: { required: true }
+  - type: dropdown
+    id: result
+    attributes:
+      label: Did it show whether the GPU was asleep?
+      options: ["Yes, and it looked right", "Yes, but it looked wrong", "No", "Not sure"]
+    validations: { required: true }
+  - type: textarea
+    id: found
+    attributes: { label: "What did it find, and did fixing it help?" }
+  - type: textarea
+    id: report
+    attributes:
+      label: Report
+      description: "Settings > Copy a report for a bug. Read it before you paste it: it lists the apps that woke your GPU."
+      render: text
