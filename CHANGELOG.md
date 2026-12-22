@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.1
+
+Fixes the battery saver's screen brightness. Windows keeps the brightness as it is when you plug in or unplug, and 0.9.0 didn't allow for that.
+
+- The screen dims each time you unplug, and your own brightness comes back when you plug in. In 0.9.0 it could stay dimmed when plugged in, or stay bright on battery.
+- Turning the saver off, or uninstalling, no longer leaves the dimmed brightness in your own power plan. If 0.9.0 did that to you, set the brightness by hand once and Windows will keep it.
+- The saver never makes the screen brighter than you had it.
+- The HDMI sound fix has now been used on a real NVIDIA sound device, switching off on battery and back on when plugged in.
+
 ## 0.9.0
 
 First public version. Tested on one laptop (Razer Blade 14, 2021), so it isn't called 1.0 yet.

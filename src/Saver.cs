@@ -3,6 +3,7 @@
 // Turning it on makes a power plan of GpuSnooze's own, copied from the plan you use, changes only its battery values,
 // and switches Windows to it. Plugged-in values stay exactly as in your plan. Turning it off switches back and deletes
 // the copy, so nothing is left behind. Every change is logged with its old and new value. No admin rights needed.
+// Screen brightness works differently, because Windows doesn't keep the two apart: see Dimmer.cs.
 //
 // Of the CPU limits Windows offers, only "boost off" did anything on the Ryzen 9 5900HX this was built on. Maximum
 // processor state, maximum frequency and core parking were all ignored, so they aren't used.
@@ -23,12 +24,32 @@ namespace GpuSnooze
         bool seenActive;          // the saver plan has been active since GpuSnooze started
         bool userAsked;
         string applied;           // the settings last written into the plan
-        int appliedScreen = -1;
+        readonly Dimmer screen;
+        bool battery;             // on battery, as of the last Sync
 
         public volatile bool On;
         public volatile string Status = "Off";
 
-        public Saver(Settings settings) { this.settings = settings; }
+        public Saver(Settings settings)
+        {
+            this.settings = settings;
+            screen = new Dimmer(settings, delegate(bool onBattery) { return Screen(PlanGuid, onBattery); }, PutScreen);
+        }
+
+        static long Screen(Guid plan, bool onBattery)
+        {
+            long v = PowerPlan.Read(plan, PowerPlan.SubVideo, PowerPlan.Brightness, onBattery);
+            return v > 100 ? -1 : v;
+        }
+
+        bool PutScreen(bool onBattery, int value, string why)
+        {
+            long was = Screen(PlanGuid, onBattery);
+            uint e = PowerPlan.Write(PlanGuid, PowerPlan.SubVideo, PowerPlan.Brightness, onBattery, (uint)value);
+            if (e == 0) e = PowerPlan.SetActive(PlanGuid); // Windows only looks at the plan again when it's chosen
+            Log.Write("Screen brightness: " + was + "% -> " + value + "% (" + why + ")" + (e == 0 ? "." : " failed (error " + e + ")."));
+            return e == 0;
+        }
 
         class Item
         {
@@ -53,7 +74,7 @@ namespace GpuSnooze
 
         string Signature() { return WantBoostOff + "|" + WantEpp + "|" + WantScreen + "|" + WantEnergySaver + "|" + WantWifi + "|" + WantScreenOff + "|" + WantSleep; }
 
-        List<Item> Wanted(Guid basePlan, bool withScreen)
+        List<Item> Wanted(Guid basePlan)
         {
             List<Item> list = new List<Item>();
             if (WantBoostOff) Add(list, "CPU boost", PowerPlan.SubProcessor, PowerPlan.Boost, 0, Boost);
@@ -62,7 +83,6 @@ namespace GpuSnooze
                 Add(list, "CPU efficiency preference", PowerPlan.SubProcessor, PowerPlan.Epp, (uint)WantEpp, Level);
                 if (PowerPlan.Read(basePlan, PowerPlan.SubProcessor, Epp2, true) >= 0) Add(list, "CPU efficiency preference (second core type)", PowerPlan.SubProcessor, Epp2, (uint)WantEpp, Level);
             }
-            if (withScreen && WantScreen > 0) Add(list, "screen brightness", PowerPlan.SubVideo, PowerPlan.Brightness, (uint)WantScreen, Percent);
             if (WantEnergySaver) Add(list, "Windows Energy Saver starts at", PowerPlan.SubEnergySaver, PowerPlan.EnergySaverAt, 100, Percent);
             if (WantWifi) Add(list, "Wi-Fi power saving", PowerPlan.SubWifi, PowerPlan.WifiSaving, 3, Level);
             if (WantScreenOff > 0)
@@ -90,10 +110,10 @@ namespace GpuSnooze
             return now > 0 && now < want ? (uint)now : want;
         }
 
-        List<string> Write(Guid plan, Guid basePlan, bool withScreen)
+        List<string> Write(Guid plan, Guid basePlan)
         {
             List<string> changes = new List<string>();
-            foreach (Item i in Wanted(basePlan, withScreen))
+            foreach (Item i in Wanted(basePlan))
             {
                 long was = PowerPlan.Read(plan, i.Sub, i.Setting, true);
                 if (was == i.Value || was < 0) continue; // already right, or this PC doesn't have the setting
@@ -115,6 +135,7 @@ namespace GpuSnooze
             lock (gate)
             {
                 Guid active = PowerPlan.Active();
+                battery = onBattery;
                 if (settings.On("saver.enabled", false))
                 {
                     if (active == PlanGuid) Update();
@@ -155,7 +176,13 @@ namespace GpuSnooze
             }
         }
 
-        void Reset() { seenActive = false; applied = null; appliedScreen = -1; On = false; }
+        // Every look: finishes off a change of brightness.
+        public void Tick(double up)
+        {
+            lock (gate) if (On && screen.Settling && PowerPlan.Active() == PlanGuid) screen.Check(up);
+        }
+
+        void Reset() { seenActive = false; applied = null; screen.End(); On = false; }
 
         bool Ours { get { return settings.Text("saver.previous_plan", "").Length > 0; } }
 
@@ -173,19 +200,38 @@ namespace GpuSnooze
         {
             if (PowerPlan.Name(PlanGuid) == null) return;
             Guid basePlan = BasePlan();
+            if (GiveBackScreen(basePlan) && PowerPlan.Active() == basePlan) PowerPlan.SetActive(basePlan);
             Dictionary<Guid, long> written = new Dictionary<Guid, long>();
-            foreach (Item i in Wanted(basePlan, true)) written[i.Setting] = i.Value;
+            foreach (Item i in Wanted(basePlan)) written[i.Setting] = i.Value;
             int kept = PowerPlan.CarryOver(PlanGuid, basePlan, delegate(Guid setting, bool battery, long value) { return IsSavers(written, setting, battery, value); });
             if (kept > 0) Log.Write("Battery saver: " + Fmt.Count(kept, "power setting", "power settings") + " you changed while it was on now in '" + PowerPlan.Name(basePlan) + "'.");
             PowerPlan.Delete(PlanGuid);
             settings.Set("saver.previous_plan", "");
         }
 
-        // True for a value that's there because the saver put it there. Brightness on battery always counts as the saver's.
+        // Your own brightness, into your own plan, in case you changed it while the saver was on. True if that changed the plan.
+        bool GiveBackScreen(Guid basePlan)
+        {
+            if (basePlan == PlanGuid) return false;
+            screen.Adopt(WantScreen, Screen(basePlan, false));
+            return SetScreen(basePlan, screen.Usual);
+        }
+
+        // Sets a plan's plugged-in brightness, and its battery one if they were the same, as Windows keeps them.
+        public static bool SetScreen(Guid plan, int value)
+        {
+            long mains = Screen(plan, false), onBattery = Screen(plan, true);
+            if (value < 0 || mains < 0 || mains == value) return false;
+            bool ok = PowerPlan.Write(plan, PowerPlan.SubVideo, PowerPlan.Brightness, false, (uint)value) == 0;
+            if (onBattery == mains) PowerPlan.Write(plan, PowerPlan.SubVideo, PowerPlan.Brightness, true, (uint)value);
+            return ok;
+        }
+
+        // True for a value that's there because the saver put it there. Brightness is never copied: GiveBackScreen does that.
         public static bool IsSavers(Dictionary<Guid, long> written, Guid setting, bool battery, long value)
         {
             long w;
-            return battery && (setting == PowerPlan.Brightness || (written.TryGetValue(setting, out w) && w == value));
+            return setting == PowerPlan.Brightness || (battery && written.TryGetValue(setting, out w) && w == value);
         }
 
         void Update()
@@ -194,34 +240,26 @@ namespace GpuSnooze
             if (applied != sig)
             {
                 Guid basePlan = BasePlan();
-                bool screen = applied != null && appliedScreen != WantScreen; // your brightness is left alone unless that setting changed
-                List<string> changes;
-                if (applied == null) changes = Write(PlanGuid, basePlan, false);
-                else
-                {
-                    // A setting may have been switched off, so go back to your plan's values first.
-                    RestoreBattery(basePlan, screen);
-                    changes = Write(PlanGuid, basePlan, screen);
-                }
+                if (applied != null) RestoreBattery(basePlan); // a setting may have been switched off, so start from your plan's values
+                List<string> changes = Write(PlanGuid, basePlan);
                 PowerPlan.SetActive(PlanGuid);
                 if (changes.Count > 0) Log.Write("Battery saver updated: " + string.Join("; ", changes.ToArray()) + ".");
                 applied = sig;
-                appliedScreen = WantScreen;
+                screen.Adopt(WantScreen, Screen(basePlan, false));
             }
+            screen.Apply(battery, WantScreen);
             seenActive = true;
             On = true;
         }
 
-        void RestoreBattery(Guid basePlan, bool withScreen)
+        void RestoreBattery(Guid basePlan)
         {
             Guid[][] all = new Guid[][] {
                 new Guid[] { PowerPlan.SubProcessor, PowerPlan.Boost }, new Guid[] { PowerPlan.SubProcessor, PowerPlan.Epp }, new Guid[] { PowerPlan.SubProcessor, Epp2 },
                 new Guid[] { PowerPlan.SubEnergySaver, PowerPlan.EnergySaverAt }, new Guid[] { PowerPlan.SubWifi, PowerPlan.WifiSaving },
-                new Guid[] { PowerPlan.SubVideo, PowerPlan.ScreenOff }, new Guid[] { PowerPlan.SubVideo, PowerPlan.ScreenDim }, new Guid[] { PowerPlan.SubSleep, PowerPlan.SleepAfter },
-                new Guid[] { PowerPlan.SubVideo, PowerPlan.Brightness } };
+                new Guid[] { PowerPlan.SubVideo, PowerPlan.ScreenOff }, new Guid[] { PowerPlan.SubVideo, PowerPlan.ScreenDim }, new Guid[] { PowerPlan.SubSleep, PowerPlan.SleepAfter } };
             foreach (Guid[] g in all)
             {
-                if (g[1] == PowerPlan.Brightness && !withScreen) continue;
                 long v = PowerPlan.Read(basePlan, g[0], g[1], true);
                 if (v >= 0 && v != PowerPlan.Read(PlanGuid, g[0], g[1], true)) PowerPlan.WriteBattery(PlanGuid, g[0], g[1], (uint)v);
             }
@@ -262,14 +300,14 @@ namespace GpuSnooze
             {
                 PowerPlan.Rename(PlanGuid, PlanName);
                 PowerPlan.Describe(PlanGuid, Note(basePlan));
-                List<string> changes = Write(PlanGuid, basePlan, true);
+                List<string> changes = Write(PlanGuid, basePlan);
                 r = PowerPlan.SetActive(PlanGuid);
                 if (r == 0)
                 {
                     Log.Write("Battery saver on, using a copy of '" + baseName + "'. On battery: " + (changes.Count > 0 ? string.Join("; ", changes.ToArray()) : "nothing needed changing") + ". Plugged-in settings unchanged.");
                     seenActive = true;
                     applied = Signature();
-                    appliedScreen = WantScreen;
+                    if (screen.Begin()) screen.Apply(battery, WantScreen);
                     On = true;
                     return;
                 }
@@ -285,6 +323,7 @@ namespace GpuSnooze
         {
             Guid back = BasePlan();
             string name = PowerPlan.Name(back) ?? back.ToString();
+            GiveBackScreen(back);
             uint r = PowerPlan.SetActive(back);
             if (r != 0) { Log.Write("Battery saver: couldn't switch back to '" + name + "' (error " + r + "). Pick a plan in Control Panel > Power Options."); return false; }
             Discard();

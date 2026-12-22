@@ -133,9 +133,7 @@ namespace GpuSnooze
                 {
                     long now = Read(from, g[0], g[1], battery), old = Read(to, g[0], g[1], battery);
                     if (now < 0 || old < 0 || now == old || skip(g[1], battery, now)) continue;
-                    Guid sub = g[0], setting = g[1];
-                    uint r = battery ? WriteBattery(to, sub, setting, (uint)now) : PowerWriteACValueIndex(IntPtr.Zero, ref to, ref sub, ref setting, (uint)now);
-                    if (r == 0) n++;
+                    if (Write(to, g[0], g[1], battery, (uint)now) == 0) n++;
                 }
             return n;
         }
@@ -149,9 +147,12 @@ namespace GpuSnooze
             return r == 0 ? (long)v : -1L;
         }
 
-        public static uint WriteBattery(Guid scheme, Guid sub, Guid setting, uint value)
+        public static uint WriteBattery(Guid scheme, Guid sub, Guid setting, uint value) { return Write(scheme, sub, setting, true, value); }
+
+        public static uint Write(Guid scheme, Guid sub, Guid setting, bool battery, uint value)
         {
-            return PowerWriteDCValueIndex(IntPtr.Zero, ref scheme, ref sub, ref setting, value);
+            return battery ? PowerWriteDCValueIndex(IntPtr.Zero, ref scheme, ref sub, ref setting, value)
+                           : PowerWriteACValueIndex(IntPtr.Zero, ref scheme, ref sub, ref setting, value);
         }
 
         // The laptop screen's brightness (percent) in the active plan for the current power source. Windows keeps

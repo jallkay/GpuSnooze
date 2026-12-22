@@ -41,6 +41,8 @@ Power comes from the battery's own gauge, so it only works on battery. For each 
 
 It copies your current power plan, changes only the copy's battery values, and switches Windows to it. Turning it off switches back and deletes the copy. If you, or your laptop maker's software, choose another plan, GpuSnooze takes that as "off" and doesn't fight it. Power settings you change in Windows while the saver is on are carried over to your own plan.
 
+Screen brightness is the exception. Windows keeps it as it is when you plug in or unplug, by copying it from one setting to the other. So the saver dims the screen each time you unplug, remembers what it was, and puts that back when you plug in. If you change it by hand while on battery, it's left alone until you next plug in.
+
 Windows' *Power mode* (Settings > System > Power) has its own processor preference, which can override the saver's. Choose *Best power efficiency* there as well.
 
 On the Ryzen 9 5900HX it was tested on, CPU boost was the only processor limit that did anything. Maximum processor state, maximum frequency and core parking were ignored.

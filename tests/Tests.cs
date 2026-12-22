@@ -904,6 +904,182 @@ namespace GpuSnooze
             Is(!Saver.IsSavers(w, PowerPlan.SleepAfter, true, 1800), "one you changed is");
             Is(!Saver.IsSavers(w, PowerPlan.SleepAfter, false, 900), "and anything for when it's plugged in");
             Is(Saver.IsSavers(w, PowerPlan.Brightness, true, 55), "but not brightness on battery");
+            Is(Saver.IsSavers(w, PowerPlan.Brightness, false, 40), "nor plugged in, where Windows may have copied the dimmed value");
+        }
+
+        // Stands in for Windows, which keeps the brightness as it is on plugging in or out by copying it across.
+        class FakeScreen
+        {
+            public long Mains = 70, Battery = 70;
+            public int Puts;
+            public string Copies = "at once"; // or "late", or "never"
+            bool onBattery, copyDue;
+            double up = 100;
+            public Dimmer D;
+
+            public Dimmer New(Settings s) { D = new Dimmer(s, delegate(bool b) { return b ? Battery : Mains; }, Put); return D; }
+            bool Put(bool b, int v, string why) { Puts++; if (b) Battery = v; else Mains = v; return true; }
+            public long Shown { get { return onBattery ? Battery : Mains; } }
+            public void ByHand(int v) { Mains = Battery = v; }
+            void Copy() { if (copyDue && Copies != "never") { if (onBattery) Battery = Mains; else Mains = Battery; } copyDue = false; }
+
+            public void Power(bool battery, int want) { Power(battery, want, 5); }
+            public void Power(bool battery, int want, int looks)
+            {
+                onBattery = battery;
+                copyDue = true;
+                if (Copies == "at once") Copy();
+                D.Apply(battery, want);
+                Looks(looks);
+            }
+
+            public void Looks(int n) { for (int i = 0; i < n; i++) { D.Check(up); up += 2; Copy(); } }
+        }
+
+        static Settings NewSettings()
+        {
+            Directory.CreateDirectory(Paths.Data);
+            return new Settings(Path.Combine(Paths.Data, "dim-" + Guid.NewGuid().ToString("N") + ".ini"));
+        }
+
+        static void Test_the_saver_dims_and_brings_your_brightness_back()
+        {
+            foreach (string copies in new string[] { "at once", "late", "never" })
+            {
+                string when = " (Windows copies " + copies + ")";
+                Settings s = NewSettings();
+                FakeScreen f = new FakeScreen();
+                f.Copies = copies;
+                Is(!f.New(s).Known, "nothing known at first" + when);
+                f.D.Begin();
+                f.Power(false, 40);
+                Same(70L, f.Shown, "turned on while plugged in, nothing changes" + when);
+                Same(0, f.Puts, "or is written" + when);
+                for (int i = 0; i < 3; i++)
+                {
+                    f.Power(true, 40);
+                    Same(40L, f.Shown, "dims when unplugged" + when);
+                    Same(70, f.D.Usual, "remembers yours" + when);
+                    f.Power(false, 40);
+                    Same(70L, f.Shown, "yours comes back when plugged in" + when);
+                }
+                f.ByHand(85);
+                f.Looks(5);
+                f.Power(true, 40);
+                Same(40L, f.Shown, "turned up while plugged in, still dims" + when);
+                f.Power(false, 40);
+                Same(85L, f.Shown, "and the new one comes back" + when);
+                f.Power(true, 40);
+                f.ByHand(60);
+                f.D.Apply(true, 40); // woken from sleep, or another setting changed
+                f.Looks(5);
+                Same(60L, f.Shown, "changed by hand on battery, it's left alone" + when);
+                f.Power(false, 40);
+                Same(85L, f.Shown, "until you plug in" + when);
+                f.Power(true, 40);
+                Same(40L, f.Shown, "and the next time you unplug it dims again" + when);
+                f.Power(false, 40, 1);
+                f.Power(true, 40, 1);
+                f.Power(false, 40);
+                Same(85L, f.Shown, "in, out and in again within seconds" + when);
+                f.Power(true, 40);
+                Same(85, f.D.Usual, "for your own plan when the saver is turned off" + when);
+                f.D.End();
+                Same(0, s.Number("saver.screen_was", -1, -1, 100), "nothing left behind" + when);
+            }
+        }
+
+        static void Test_when_the_saver_leaves_the_screen_alone()
+        {
+            FakeScreen f = new FakeScreen();
+            f.New(NewSettings()).Begin();
+            f.ByHand(30);
+            f.Power(true, 40);
+            Same(30L, f.Shown, "never brighter than you had it");
+            f.Power(false, 40);
+            Same(30L, f.Shown, "nor when plugged in");
+            Same(0, f.Puts, "nothing written");
+            f.ByHand(70);
+            f.Power(true, 0);
+            Same(70L, f.Shown, "0 leaves it alone");
+            f.D.Apply(true, 50);
+            Same(50L, f.Shown, "setting changed on battery");
+            f.D.Apply(true, 35);
+            Same(35L, f.Shown, "and again");
+            f.D.Apply(true, 60);
+            Same(60L, f.Shown, "and back up");
+            f.D.Apply(true, 0);
+            Same(70L, f.Shown, "and to 0, which undims it");
+            f.D.Apply(false, 40);
+            f.Looks(5);
+            f.Power(true, 40, 1);
+            f.ByHand(50);
+            f.Looks(1);
+            f.ByHand(70);
+            f.Looks(5);
+            Same(70L, f.Shown, "turned up by hand straight after unplugging");
+            f = new FakeScreen();
+            f.New(NewSettings()).Begin();
+            f.Mains = f.Battery = -1;
+            f.Power(false, 40);
+            int puts = f.Puts;
+            f.Power(true, 40);
+            Same(puts, f.Puts, "no brightness setting on this PC");
+        }
+
+        static void Test_the_screen_after_a_restart()
+        {
+            Settings s = NewSettings();
+            FakeScreen f = new FakeScreen();
+            f.New(s).Begin();
+            f.Power(true, 40);
+            f.ByHand(55);
+            f.New(new Settings(s.FilePath)); // GpuSnooze restarted
+            f.D.Apply(true, 40);
+            f.Looks(5);
+            Same(55L, f.Shown, "still on battery: left alone");
+            f.New(new Settings(s.FilePath));
+            f.Power(false, 40);
+            Same(70L, f.Shown, "plugged in: yours comes back");
+
+            // 0.9.0 dimmed the screen without noting what it was.
+            s = NewSettings();
+            f = new FakeScreen();
+            f.ByHand(40);
+            f.New(s).Adopt(40, 70);
+            f.Power(false, 40);
+            Same(70L, f.Shown, "from 0.9.0, plugged in and stuck at 40%: your plan's 70% comes back");
+            s = NewSettings();
+            f = new FakeScreen();
+            f.ByHand(40);
+            f.New(s).Adopt(40, 70);
+            f.Power(true, 40);
+            Same(40L, f.Shown, "from 0.9.0, on battery: still dimmed");
+            f.Power(false, 40);
+            Same(70L, f.Shown, "and yours comes back on plugging in");
+            s = NewSettings();
+            f = new FakeScreen();
+            f.ByHand(90);
+            f.New(s).Adopt(40, 70);
+            f.Power(false, 40);
+            Same(90L, f.Shown, "from 0.9.0, but you'd changed it: left alone");
+            f.D.Adopt(90, 100);
+            Same(90, f.D.Usual, "only ever done once");
+            s = NewSettings();
+            f = new FakeScreen();
+            f.ByHand(55);
+            f.New(s).Adopt(40, 70);
+            f.Power(false, 40);
+            Same(55L, f.Shown, "or changed it to something lower than your plan's");
+        }
+
+        static void Test_the_screen_is_not_dimmed_if_yours_cannot_be_saved()
+        {
+            Settings s = NewSettings();
+            FakeScreen f = new FakeScreen();
+            f.New(s).Begin();
+            using (File.Open(s.FilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) f.Power(true, 40);
+            Same(70L, f.Shown, "left as it was");
         }
 
         // Real power plans, but never the one in use.
@@ -925,6 +1101,20 @@ namespace GpuSnooze
                 Same(1, PowerPlan.CarryOver(a, b, delegate(Guid s, bool battery, long v) { return s == PowerPlan.ScreenOff; }), "one carried over, one skipped");
                 Same(1234L, PowerPlan.Read(b, PowerPlan.SubSleep, PowerPlan.SleepAfter, true), "the right one");
                 Is(PowerPlan.Read(b, PowerPlan.SubVideo, PowerPlan.ScreenOff, true) != 567, "and not the other");
+                if (PowerPlan.Read(b, PowerPlan.SubVideo, PowerPlan.Brightness, false) >= 0)
+                {
+                    PowerPlan.Write(b, PowerPlan.SubVideo, PowerPlan.Brightness, false, 70);
+                    PowerPlan.Write(b, PowerPlan.SubVideo, PowerPlan.Brightness, true, 70);
+                    Is(!Saver.SetScreen(b, 70), "brightness already right");
+                    Is(!Saver.SetScreen(b, -1), "brightness unknown");
+                    Is(Saver.SetScreen(b, 85), "brightness changed");
+                    Same(85L, PowerPlan.Read(b, PowerPlan.SubVideo, PowerPlan.Brightness, false), "plugged in");
+                    Same(85L, PowerPlan.Read(b, PowerPlan.SubVideo, PowerPlan.Brightness, true), "and on battery, since they were the same");
+                    PowerPlan.Write(b, PowerPlan.SubVideo, PowerPlan.Brightness, true, 25);
+                    Saver.SetScreen(b, 60);
+                    Same(25L, PowerPlan.Read(b, PowerPlan.SubVideo, PowerPlan.Brightness, true), "but not if they were different");
+                }
+                else Console.WriteLine("  (no brightness setting on this PC, so that part was skipped)");
                 Same(active, PowerPlan.Active(), "your plan wasn't touched");
             }
             finally { PowerPlan.Delete(a); PowerPlan.Delete(b); }

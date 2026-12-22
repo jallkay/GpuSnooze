@@ -223,6 +223,7 @@ namespace GpuSnooze
                     // Not under the lock: changing the screen or plan makes Windows message every window, ours included.
                     if (powerDue) { powerDue = false; ApplyPower(); }
                     else if (refreshTries > 0) SwitchRefresh();
+                    Saver.Tick(Up);
                 }
                 catch (Exception ex) { if (errors++ < 20) Log.Write("Monitor error: " + ex); }
                 if (Wait(handles)) return;

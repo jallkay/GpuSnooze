@@ -12,7 +12,7 @@ namespace GpuSnooze
     static class About
     {
         public const string Name = "GpuSnooze";
-        public const string Version = "0.9.0";
+        public const string Version = "0.9.1";
         // Filled in when the project has a public home. The app never opens it by itself.
         public const string Home = "";
     }
