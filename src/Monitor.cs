@@ -58,6 +58,7 @@ namespace GpuSnooze
         public List<Wake> Wakes = new List<Wake>();             // newest first
         public List<Minute> Minutes = new List<Minute>();       // oldest first
         public List<Usage> Days = new List<Usage>();            // battery use by day, newest first
+        public Breakdown Cost;                                  // what used power above the base, or null if it's too soon
         public Usage SinceUnplugged = new Usage(), Recent = new Usage(), Today = new Usage();
         public List<Minute> Spell = new List<Minute>();         // the latest stretch on battery, oldest first
         public double WhToday = double.NaN;                     // what today's wakes cost
@@ -113,6 +114,7 @@ namespace GpuSnooze
         readonly List<Signal> pushed = new List<Signal>();
         readonly List<Wake> wakes = new List<Wake>();
         readonly List<Minute> minutes = new List<Minute>();
+        readonly Costs costs = new Costs();
         readonly Dictionary<string, string> exePaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         readonly ManualResetEvent stop = new ManualResetEvent(false);
         readonly AutoResetEvent hurry = new AutoResetEvent(false);
@@ -691,7 +693,8 @@ namespace GpuSnooze
             m.Watts = minuteSeen < 20 ? double.NaN : OpenWatts;
             m.Screen = PowerPlan.ScreenBrightness(m.Battery);
             m.Saver = Saver.On;
-            Apps.MinuteDone(m.Watts, m.Battery, gpu.InstanceId == null || (m.AwakeSeconds == 0 && (minutes.Count == 0 || minutes[minutes.Count - 1].AwakeSeconds == 0)));
+            Dictionary<string, double> cores = Apps.MinuteDone(m.Watts, m.Battery, gpu.InstanceId == null || (m.AwakeSeconds == 0 && (minutes.Count == 0 || minutes[minutes.Count - 1].AwakeSeconds == 0)));
+            if (m.Battery && cores != null && !double.IsNaN(m.Watts)) Csv.Append(Paths.Usage, Costs.Header, costs.Add(m, cores));
             minutes.Add(m);
             if (minutes.Count > 25000) minutes.RemoveRange(0, 5000);
             Csv.Append(Paths.History, HistoryHeader, Csv.Join(Fmt.Stamp(m.T), m.Battery ? "1" : "0", m.Pct.ToString(Fmt.Inv), Fmt.N(m.Watts, "0.0"), Fmt.N(m.AwakeSeconds, "0"),
@@ -715,6 +718,7 @@ namespace GpuSnooze
             lock (gate)
             {
                 Apps.Load(Csv.Read(Paths.Apps, 5000));
+                costs.Load(Csv.Read(Paths.Usage, 3000));
                 foreach (string[] f in Csv.Read(Paths.History, 20000))
                 {
                     Minute m = new Minute();
@@ -880,6 +884,7 @@ namespace GpuSnooze
                 v.SleepText = sleepText;
                 for (int i = wakes.Count - 1; i >= 0; i--) v.Wakes.Add(wakes[i]);
                 Summarise(v, minutes, minute, OpenWatts, now);
+                if (v.Spell.Count > 0) v.Cost = costs.Since(v.Spell[0].T, Apps.Model.PerCore);
                 return v;
             }
         }

@@ -74,6 +74,16 @@ namespace GpuSnooze
             AddWake(v, now.AddMinutes(-40), 12, 0.12, "Zoom started", null, "Zoom");
             AddWake(v, now.AddMinutes(-18), 4, 0.07, "A sound device connected or disconnected", null, "Windows Audio (Windows service)");
             Monitor.Summarise(v, minutes, null, double.NaN, now);
+            Costs costs = new Costs();
+            foreach (Minute m in minutes)
+            {
+                if (!m.Battery) continue;
+                double busy = Math.Max(0, (m.Watts - (m.AwakeSeconds > 0 ? 5 : 0) - 8.8) / 2);
+                Dictionary<string, double> cores = new Dictionary<string, double>();
+                cores["Google Chrome"] = 0.1 + busy * 0.55; cores["Zoom"] = 0.02 + busy * 0.2; cores["Microsoft Defender"] = 0.01 + busy * 0.1; cores["Windows and services"] = 0.15 + busy * 0.08;
+                costs.Add(m, cores);
+            }
+            v.Cost = costs.Since(v.Spell[0].T, 2);
             return v;
         }
 

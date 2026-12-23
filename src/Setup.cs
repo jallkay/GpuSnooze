@@ -216,7 +216,7 @@ namespace GpuSnooze
         // Only files GpuSnooze writes, by name. The folder goes too if that leaves it empty.
         static void DeleteOwnFiles()
         {
-            foreach (string f in new string[] { Paths.Settings, Paths.Log, Paths.Wakes, Paths.Signals, Paths.History, Paths.Sleeps, Paths.Health, Paths.Changes })
+            foreach (string f in new string[] { Paths.Settings, Paths.Log, Paths.Wakes, Paths.Signals, Paths.History, Paths.Sleeps, Paths.Health, Paths.Changes, Paths.Apps, Paths.Usage })
                 foreach (string p in new string[] { f, Path.ChangeExtension(f, null) + ".old.csv" })
                     try { File.Delete(p); } catch (IOException) { }
             try { Directory.Delete(Paths.Data, false); } catch (IOException) { }

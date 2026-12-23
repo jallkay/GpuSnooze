@@ -81,17 +81,23 @@ namespace GpuSnooze
         double top, average = double.NaN;
         int hover = -1;
 
-        public BatteryGraph(List<Minute> minutes)
+        Dictionary<DateTime, string> reasons = new Dictionary<DateTime, string>();
+
+        public BatteryGraph(List<Minute> minutes) : this(minutes, null) { }
+
+        // With what stood out in each minute, for the pointer to say.
+        public BatteryGraph(List<Minute> minutes, Breakdown why)
         {
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
             BackColor = Theme.Card;
             AccessibleRole = AccessibleRole.Chart;
             AccessibleName = "Battery and power draw since unplugging";
-            Show(minutes);
+            Show(minutes, why);
         }
 
-        public void Show(List<Minute> minutes)
+        public void Show(List<Minute> minutes, Breakdown why)
         {
+            if (why != null) reasons = why.Reasons;
             track = new Track(minutes);
             top = Highest(minutes);
             average = Average(minutes);
@@ -291,6 +297,8 @@ namespace GpuSnooze
             if (m.Pct >= 0) Dot(g, x, Y(m.Pct, 100, a));
             if (!double.IsNaN(m.Watts)) Dot(g, x, Y(m.Watts, top, b));
             string t = m.T.ToString("HH:mm", Fmt.Inv) + "   " + (m.Pct >= 0 ? m.Pct + "%   " : "") + (double.IsNaN(m.Watts) ? "" : Fmt.Watts(m.Watts)) + (m.AwakeSeconds > 0 ? "   GPU awake " + m.AwakeSeconds.ToString("0", Fmt.Inv) + " s" : "");
+            string because;
+            if (reasons.TryGetValue(m.T, out because) && because.Length > 0) t += "   " + because;
             Size s = TextRenderer.MeasureText(t, Theme.Bold);
             Label_(g, t, Theme.Bold, Theme.Text, Math.Max(Theme.S(80), Math.Min(Width - s.Width, (int)x - s.Width / 2)), 0, false);
         }

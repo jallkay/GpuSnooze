@@ -1,10 +1,12 @@
 # Changelog
 
-## 0.15.1 (not released yet)
+## 0.16.0 (not released yet)
 
 **GpuSnooze is now called BladeBattery.** Its settings, history and folders stay where they were.
 
 **A battery graph** on the Now page: charge and power draw since you unplugged, or the last time you did. Point at it for the figures at any minute.
+
+**What used power above the base**, on the Now page: the least your laptop draws, and what the rest went on, app by app, with the GPU and Windows' own work alongside. Pointing at the graph also names what stood out in that minute.
 
 **Keep apps off the NVIDIA GPU on battery.** Optional, on the Battery saver page. Apps that try to open it are told it isn't supported, so they use the built-in graphics and the GPU stays asleep. You choose which apps are allowed, and you're asked when you open a game. Needs admin rights once, for a small helper that only works while BladeBattery is running.
 

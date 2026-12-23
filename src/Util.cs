@@ -13,7 +13,7 @@ namespace GpuSnooze
     {
         public const string Name = "BladeBattery"; // what people see
         public const string Id = "GpuSnooze";      // its first name: still the name of its folders, registry entries and scheduled task
-        public const string Version = "0.15.1";
+        public const string Version = "0.16.0";
         // Filled in when the project has a public home. The app never opens it by itself.
         public const string Home = "";
     }
@@ -42,6 +42,7 @@ namespace GpuSnooze
         public static string Health { get { return Path.Combine(data, "battery-health.csv"); } }
         public static string Changes { get { return Path.Combine(data, "changes.csv"); } }
         public static string Apps { get { return Path.Combine(data, "apps.csv"); } }
+        public static string Usage { get { return Path.Combine(data, "usage.csv"); } }
     }
 
     // gpusnooze.log: plain text, one line per event, kept under about 200 KB. Safe to call from any thread.

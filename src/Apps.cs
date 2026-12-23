@@ -209,7 +209,7 @@ namespace GpuSnooze
             public double Sum() { double s = 0; foreach (double d in Ring) s += d; return s; }
         }
 
-        class Known { public long Created; public AppInfo Info; }
+        class Known { public long Created; public AppInfo Info; public bool Script; }
 
         readonly Settings settings;
         readonly Dictionary<string, Use> uses = new Dictionary<string, Use>();
@@ -221,6 +221,7 @@ namespace GpuSnooze
 
         Dictionary<long, ProcInfo> last;
         double lastUp, awake, batterySince, nextAsk, coreSeconds, coreTime;
+        readonly Dictionary<string, double> minuteUse = new Dictionary<string, double>(); // core-seconds by name, this minute
         int slot;
         long slotMinute;
         bool wasBattery;
@@ -250,8 +251,28 @@ namespace GpuSnooze
                 child = parent;
                 id = parent.Parent;
             }
+            k.Script = script;
             if (!script) k.Info = p.Name.Equals("msedgewebview2", StringComparison.OrdinalIgnoreCase) ? host : Identify(p.Name, pid);
             return k.Info;
+        }
+
+        // A name for everything that uses the processor, for the breakdown of what used the battery.
+        string Name(long pid, Dictionary<long, ProcInfo> procs)
+        {
+            if (pid == self) return About.Name;
+            AppInfo a = Who(pid, procs);
+            if (a != null) return a.Label;
+            Known k;
+            string n = procs[pid].Name;
+            if (AppInfo.IsShell(n) || (known.TryGetValue(pid, out k) && k.Script)) return "Command-line jobs";
+            switch (n.ToLowerInvariant())
+            {
+                case "msmpeng": case "nissrv": case "mpcmdrun": case "mpdefendercoreservice": return "Microsoft Defender";
+                case "tiworker": case "trustedinstaller": case "mousocoreworker": case "wuauclt": return "Windows Update";
+                case "audiodg": return "Windows sound";
+                case "searchindexer": case "searchprotocolhost": case "searchfilterhost": return "Windows search";
+            }
+            return "Windows and services";
         }
 
         Use For(AppInfo a)
@@ -284,6 +305,7 @@ namespace GpuSnooze
                 foreach (Use u in uses.Values) Array.Clear(u.Ring, 0, u.Ring.Length);
                 batterySince = awake;
                 coreSeconds = coreTime = 0;
+                minuteUse.Clear();
                 return;
             }
             awake += dt;
@@ -296,6 +318,10 @@ namespace GpuSnooze
                 if (used <= 0) continue;
                 double s = Math.Min(used / 1e7, dt * Environment.ProcessorCount);
                 coreSeconds += s;
+                string name = Name(kv.Key, snap);
+                double had;
+                minuteUse.TryGetValue(name, out had);
+                minuteUse[name] = had + s;
                 AppInfo a = Who(kv.Key, snap);
                 if (a != null) For(a).Ring[slot] += s;
             }
@@ -327,11 +353,19 @@ namespace GpuSnooze
             }
         }
 
-        // A minute of history has closed: learn what a busy core costs.
-        public void MinuteDone(double watts, bool onBattery, bool gpuAsleep)
+        // A minute of history has closed: learn what a busy core costs. Returns the cores each program kept busy, or null if too little was seen.
+        public Dictionary<string, double> MinuteDone(double watts, bool onBattery, bool gpuAsleep)
         {
             if (onBattery && gpuAsleep && coreTime >= 40) Model.Add(coreSeconds / coreTime, watts);
+            Dictionary<string, double> cores = null;
+            if (coreTime >= 20)
+            {
+                cores = new Dictionary<string, double>();
+                foreach (KeyValuePair<string, double> kv in minuteUse) cores[kv.Key] = kv.Value / coreTime;
+            }
             coreSeconds = coreTime = 0;
+            minuteUse.Clear();
+            return cores;
         }
 
         // ---------- is it worth asking? ----------

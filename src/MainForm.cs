@@ -251,7 +251,7 @@ namespace GpuSnooze
                 Card c = new Card();
                 c.Put(Head(SpellTitle(v)));
                 TextBlock how = c.Put(Say(BatteryGraph.Summary(v.Spell)));
-                BatteryGraph graph = c.Put(new BatteryGraph(v.Spell));
+                BatteryGraph graph = c.Put(new BatteryGraph(v.Spell, v.Cost));
                 c.Put(Quiet("Point at the graph for the figures at any minute. Red marks: the GPU was awake." + (graph.PeaksCut ? " The highest peaks go off the top." : "")));
                 p.Put(c);
                 Action<View> before = live;
@@ -261,8 +261,29 @@ namespace GpuSnooze
                     before(now);
                     if (now.Spell.Count <= shownMinutes) return; // once a minute
                     shownMinutes = now.Spell.Count;
-                    graph.Show(now.Spell);
+                    graph.Show(now.Spell, now.Cost);
                     how.Text = BatteryGraph.Summary(now.Spell);
+                };
+            }
+
+            if (v.Spell.Count >= 3)
+            {
+                Card c = new Card();
+                c.Put(Head("What used power above the base"));
+                TextBlock said = c.Put(Say(CostSentence(v)));
+                CostBars bars = c.Put(new CostBars(v.Cost == null ? new List<Cause>() : v.Cost.Causes));
+                c.Put(Quiet("Worked out from how hard each program worked and what a busy processor costs on this laptop, so it's a good estimate rather than a measurement."));
+                p.Put(c);
+                Action<View> before = live;
+                Breakdown shownCost = v.Cost;
+                live = delegate(View now)
+                {
+                    before(now);
+                    if (now.Cost == shownCost) return;
+                    shownCost = now.Cost;
+                    said.Text = CostSentence(now);
+                    bars.Show(now.Cost == null ? new List<Cause>() : now.Cost.Causes);
+                    Changed();
                 };
             }
 
@@ -303,6 +324,12 @@ namespace GpuSnooze
                 p.Put(d);
             }
             if (v.SleepText != null) p.Put(Quiet(v.SleepText));
+        }
+
+        static string CostSentence(View v)
+        {
+            if (v.Cost == null) return "This needs about " + Costs.Enough + " minutes on battery first.";
+            return ((v.Cost.From - v.Spell[0].T).TotalMinutes > 5 ? "From " + v.Cost.From.ToString("HH:mm", Fmt.Inv) + ", when this began to be recorded. " : "") + v.Cost.Sentence;
         }
 
         static string SpellTitle(View v)
