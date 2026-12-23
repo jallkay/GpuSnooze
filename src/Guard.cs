@@ -1,7 +1,7 @@
 // The app's side of keeping apps off the NVIDIA GPU: when to ask the helper for the block (see Block.cs), which apps have
 // been approved, and spotting an app that would normally use the GPU so it can be asked about.
 //
-// An approved app is let through as it starts. Starting is noticed within a quarter of a second, and games take longer
+// An approved app is let through as it starts. Starting is noticed within a tenth of a second, and games take longer
 // than that to choose their graphics. An app that was already open when it's approved has to be restarted.
 
 using System;
@@ -34,6 +34,7 @@ namespace GpuSnooze
         long lastFront;
         public volatile bool Wanted;                             // the block has been asked for
         public volatile string Status = "Off";
+        public volatile bool Watching;                           // blocking, with approved apps to look out for
         public volatile bool RedoScreens;                        // a screen arrived while apps were being kept off
 
         public GpuGuard(Settings settings)
@@ -107,6 +108,7 @@ namespace GpuSnooze
         void Set(bool on, string status)
         {
             Status = status;
+            Watching = on && settings.Text("gpu.allowed", "").Length > 0;
             if (on == Wanted) return;
             Wanted = on;
             Send(on);

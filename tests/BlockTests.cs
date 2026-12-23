@@ -163,6 +163,7 @@ namespace GpuSnooze
             Same(null, b.G.Allow(game.ToUpperInvariant()), "twice is the same as once");
             Same(1, b.G.Allowed.Count, "one app");
             Is(b.Look(1), "not open: still blocking");
+            Is(b.G.Watching, "and looking out for it");
             b.Start(20, game);
             Is(!b.Look(0.25), "let through as soon as it starts");
             Is(b.G.Status.StartsWith("AoE", StringComparison.Ordinal), "and says why: " + b.G.Status);

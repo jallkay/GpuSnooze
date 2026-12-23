@@ -258,9 +258,11 @@ namespace GpuSnooze
         // a wake began to within a quarter of a second is what tells its cause from the things it set off.
         bool Wait(WaitHandle[] handles)
         {
-            for (int waited = 0; waited < TickMs; waited += PeekMs)
+            // An approved app has to be let through before it chooses its graphics, so look more often while that could matter.
+            int each = Guard.Watching ? 60 : PeekMs;
+            for (int waited = 0; waited < TickMs; waited += each)
             {
-                int which = WaitHandle.WaitAny(handles, PeekMs);
+                int which = WaitHandle.WaitAny(handles, each);
                 if (which == 0) return true;
                 if (which == 1) return false;
                 PeekFront();
