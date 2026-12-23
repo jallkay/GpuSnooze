@@ -120,7 +120,7 @@ namespace GpuSnooze
         {
             OfferedApp first = offer.Apps[0];
             int n = ticked.Count;
-            if (offer.Busy && first.Protected) gain.Text = "GpuSnooze won't offer to close it, because closing security, syncing, remote work or hardware software can cause trouble. If you don't need it, quit it yourself.";
+            if (offer.Busy && first.Protected) gain.Text = "BladeBattery won't offer to close it, because closing security, syncing, remote work or hardware software can cause trouble. If you don't need it, quit it yourself.";
             else gain.Text = offer.Gain(ticked) + (offer.Busy ? " If it's in the middle of something, that will stop." : "");
             if (close != null) { Rename(close, offer.Apps.Count == 1 ? "Close it" : n == 1 ? "Close 1 app" : "Close " + n + " apps"); close.Enabled = n > 0; }
             string whom = n == 1 ? "this app" : "these " + n;

@@ -18,13 +18,13 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyTitle("GpuSnooze")]
+[assembly: AssemblyTitle("BladeBattery")]
 [assembly: AssemblyDescription("Shows what wakes your laptop's NVIDIA GPU, and helps you stop it")]
-[assembly: AssemblyProduct("GpuSnooze")]
-[assembly: AssemblyCompany("GpuSnooze contributors")]
+[assembly: AssemblyProduct("BladeBattery")]
+[assembly: AssemblyCompany("BladeBattery contributors")]
 [assembly: AssemblyCopyright("MIT licence")]
-[assembly: AssemblyVersion("0.10.0.0")]
-[assembly: AssemblyFileVersion("0.10.0.0")]
+[assembly: AssemblyVersion("0.11.0.0")]
+[assembly: AssemblyFileVersion("0.11.0.0")]
 [assembly: AssemblyInformationalVersion(GpuSnooze.About.Version)]
 [assembly: ComVisible(false)]
 
@@ -53,11 +53,11 @@ namespace GpuSnooze
             if (Admin.RaisedOnPurpose())
             {
                 // With another person's password this would even install into, and read, the wrong account.
-                MessageBox.Show("GpuSnooze doesn't need \"Run as administrator\". Please open it normally. It asks for permission itself for the one fix that needs it.", About.Name, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("BladeBattery doesn't need \"Run as administrator\". Please open it normally. It asks for permission itself for the one fix that needs it.", About.Name, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return 0;
             }
             try { Paths.Data = Arg(args, "--data") ?? Paths.DefaultData; }
-            catch (Exception ex) { MessageBox.Show("GpuSnooze can't use its data folder: " + ex.Message, About.Name); return 3; }
+            catch (Exception ex) { MessageBox.Show("BladeBattery can't use its data folder: " + ex.Message, About.Name); return 3; }
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
             Application.ThreadException += delegate(object s, ThreadExceptionEventArgs e) { Log.Write("Window error: " + e.Exception); Log.Flush(); };
             AppDomain.CurrentDomain.UnhandledException += delegate(object s, UnhandledExceptionEventArgs e) { Log.Write("Fatal error: " + e.ExceptionObject); Log.Flush(); };
@@ -100,9 +100,9 @@ namespace GpuSnooze
                 using (EventWaitHandle exit = new EventWaitHandle(false, EventResetMode.AutoReset, ExitName))
                 {
                     exit.Reset();
-                    Log.Write("GpuSnooze " + About.Version + " started.");
+                    Log.Write("BladeBattery " + About.Version + " started.");
                     using (Tray t = new Tray(show, exit, !tray)) Application.Run(t);
-                    Log.Write("GpuSnooze closed.");
+                    Log.Write("BladeBattery closed.");
                     Log.Flush();
                 }
                 running.ReleaseMutex();
@@ -255,7 +255,7 @@ namespace GpuSnooze
             if (id != 0) lights = new KeyLights(settings, id);
 
             ContextMenuStrip menu = new ContextMenuStrip();
-            ToolStripMenuItem open = new ToolStripMenuItem("Open GpuSnooze", null, delegate { Show("now"); });
+            ToolStripMenuItem open = new ToolStripMenuItem("Open BladeBattery", null, delegate { Show("now"); });
             open.Font = new Font(open.Font, FontStyle.Bold);
             menu.Items.Add(open);
             menu.Items.Add("What's waking the GPU", null, delegate { Show("wakes"); });

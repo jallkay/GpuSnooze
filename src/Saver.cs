@@ -16,7 +16,7 @@ namespace GpuSnooze
     class Saver
     {
         public static readonly Guid PlanGuid = new Guid("6e5a11ee-9d5e-4b0a-8c3e-5a7e5a7e0001");
-        const string PlanName = "GpuSnooze battery saver";
+        const string PlanName = "BladeBattery saver";
         static readonly Guid Epp2 = new Guid("36687f9e-e3a5-4dbf-b1dc-15eb381c6864"); // the same preference for a second kind of core
 
         readonly Settings settings;
@@ -189,7 +189,7 @@ namespace GpuSnooze
         // Another plan was chosen, by you or by the laptop maker's own software. Take that as "off" rather than fight it.
         void GiveWay(Guid active)
         {
-            Log.Write("Battery saver: the power plan was changed to '" + (PowerPlan.Name(active) ?? active.ToString()) + "' outside GpuSnooze, so the saver is now off.");
+            Log.Write("Battery saver: the power plan was changed to '" + (PowerPlan.Name(active) ?? active.ToString()) + "' outside BladeBattery, so the saver is now off.");
             settings.Set("saver.enabled", false);
             Discard();
             Reset();
@@ -242,6 +242,7 @@ namespace GpuSnooze
                 Guid basePlan = BasePlan();
                 if (applied != null) RestoreBattery(basePlan); // a setting may have been switched off, so start from your plan's values
                 List<string> changes = Write(PlanGuid, basePlan);
+                if (PowerPlan.Name(PlanGuid) != PlanName) { PowerPlan.Rename(PlanGuid, PlanName); PowerPlan.Describe(PlanGuid, Note(basePlan)); } // from when it was called GpuSnooze
                 PowerPlan.SetActive(PlanGuid);
                 if (changes.Count > 0) Log.Write("Battery saver updated: " + string.Join("; ", changes.ToArray()) + ".");
                 applied = sig;
@@ -274,7 +275,7 @@ namespace GpuSnooze
             return g != Guid.Empty && g != PlanGuid && PowerPlan.Name(g) != null ? g : PowerPlan.Balanced;
         }
 
-        public static string Note(Guid basePlan) { return "Made by GpuSnooze from the plan {" + basePlan + "}. Turn it off in GpuSnooze."; }
+        public static string Note(Guid basePlan) { return "Made by BladeBattery from the plan {" + basePlan + "}. Turn it off in BladeBattery."; }
 
         public static Guid InNote(string note)
         {

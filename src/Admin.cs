@@ -79,10 +79,10 @@ namespace GpuSnooze
         public static string WhyNot(string exe, string installed)
         {
             if (!string.Equals(exe, installed, StringComparison.OrdinalIgnoreCase))
-                return "Install GpuSnooze first (on the Settings page), then try again. This fix keeps working when GpuSnooze isn't running, so GpuSnooze needs to stay on the laptop to undo it.";
+                return "Install BladeBattery first (on the Settings page), then try again. This fix keeps working when BladeBattery isn't running, so BladeBattery needs to stay on the laptop to undo it.";
             foreach (string f in Directory.GetFiles(Path.GetDirectoryName(exe)))
                 if (!string.Equals(f, exe, StringComparison.OrdinalIgnoreCase))
-                    return "There's a file next to GpuSnooze.exe that shouldn't be there: " + f + "\n\nGpuSnooze won't ask for admin rights while it is. Move or delete it, then try again.";
+                    return "There's a file next to GpuSnooze.exe that shouldn't be there: " + f + "\n\nBladeBattery won't ask for admin rights while it is. Move or delete it, then try again.";
             return null;
         }
 
@@ -235,7 +235,7 @@ namespace GpuSnooze
         {
             return "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n" +
                 "<Task version=\"1.3\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\n" +
-                "  <RegistrationInfo><Description>GpuSnooze: turns NVIDIA's HDMI sound device off on battery and back on when plugged in, because Windows audio opening it wakes the GPU. Undo it from GpuSnooze's Check-up page.</Description></RegistrationInfo>\r\n" +
+                "  <RegistrationInfo><Description>BladeBattery: turns NVIDIA's HDMI sound device off on battery and back on when plugged in, because Windows audio opening it wakes the GPU. Undo it from BladeBattery's Check-up page.</Description></RegistrationInfo>\r\n" +
                 "  <Triggers>\r\n" +
                 "    <BootTrigger><Enabled>true</Enabled><Delay>PT10S</Delay></BootTrigger>\r\n" +
                 EventTrigger("Microsoft-Windows-Kernel-Power", 105, "") +          // plugged in or unplugged

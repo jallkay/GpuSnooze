@@ -63,7 +63,7 @@ namespace GpuSnooze
                 bool battery = i <= 170 || (i > 1440 && h > 13 && h < 17), awake = r.Next(i <= 170 ? 24 : 40) == 0;
                 if (i > 170 && (h < 8 || h > 23)) continue; // asleep overnight
                 Minute m = new Minute();
-                m.T = t; m.Battery = battery; m.Watts = battery ? 8.8 + r.NextDouble() * 1.5 + 0.55 * (i / 1440) : double.NaN;
+                m.T = t; m.Battery = battery; m.Pct = i <= 170 ? 71 + i * 27 / 170 : 90; m.Watts = battery ? 8.8 + r.NextDouble() * 1.5 + 0.55 * (i / 1440) : double.NaN;
                 if (awake) { m.Wakes = 1; m.AwakeSeconds = 4 + r.Next(12); if (battery) m.Watts += 5; }
                 minutes.Add(m);
             }

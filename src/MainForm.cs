@@ -246,12 +246,32 @@ namespace GpuSnooze
                 p.Put(tiles);
             }
 
+            if (v.Spell.Count >= 3)
+            {
+                Card c = new Card();
+                c.Put(Head(SpellTitle(v)));
+                TextBlock how = c.Put(Say(BatteryGraph.Summary(v.Spell)));
+                BatteryGraph graph = c.Put(new BatteryGraph(v.Spell));
+                c.Put(Quiet("Point at the graph for the figures at any minute. Red marks: the GPU was awake." + (graph.PeaksCut ? " The highest peaks go off the top." : "")));
+                p.Put(c);
+                Action<View> before = live;
+                int shownMinutes = v.Spell.Count;
+                live = delegate(View now)
+                {
+                    before(now);
+                    if (now.Spell.Count <= shownMinutes) return; // once a minute
+                    shownMinutes = now.Spell.Count;
+                    graph.Show(now.Spell);
+                    how.Text = BatteryGraph.Summary(now.Spell);
+                };
+            }
+
             if (v.Minutes.Count > 0)
             {
                 Card c = new Card();
                 c.Put(Head("Last 24 hours"));
                 c.Put(new Timeline(v.Minutes, DateTime.Now));
-                c.Put(Quiet("Green: GpuSnooze was watching. Red: the GPU was awake on battery. Amber: awake while plugged in. Blue line: on battery."));
+                c.Put(Quiet("Green: BladeBattery was watching. Red: the GPU was awake on battery. Amber: awake while plugged in. Blue line: on battery."));
                 p.Put(c);
             }
 
@@ -285,6 +305,13 @@ namespace GpuSnooze
             if (v.SleepText != null) p.Put(Quiet(v.SleepText));
         }
 
+        static string SpellTitle(View v)
+        {
+            DateTime from = v.Spell[0].T, to = v.Spell[v.Spell.Count - 1].T;
+            string f = from.ToString(from.Date == DateTime.Now.Date ? "HH:mm" : "ddd HH:mm", Fmt.Inv);
+            return v.OnBattery ? "Since you unplugged at " + f : "Last time on battery: " + f + " to " + to.ToString(to.Date == from.Date ? "HH:mm" : "ddd HH:mm", Fmt.Inv);
+        }
+
         static Columns Cells(Font font, Color colour, params string[] text)
         {
             Columns c = new Columns();
@@ -296,7 +323,7 @@ namespace GpuSnooze
         void Wakes(Stack p, View v)
         {
             p.Put(Big("What wakes the GPU"));
-            p.Put(Say("Windows doesn't record what woke the GPU, so GpuSnooze counts. It notes what happened just before each wake, and how often the same thing happens without one. That's good evidence, not proof: it can miss a program that starts and finishes within a second, and name another that ran at the same moment."));
+            p.Put(Say("Windows doesn't record what woke the GPU, so BladeBattery counts. It notes what happened just before each wake, and how often the same thing happens without one. That's good evidence, not proof: it can miss a program that starts and finishes within a second, and name another that ran at the same moment."));
             int n = 0;
             foreach (Suspect s in v.Suspects)
             {
@@ -308,7 +335,7 @@ namespace GpuSnooze
             {
                 Card c = new Card();
                 c.Put(Head("No clear cause yet"));
-                c.Put(Say(v.Wakes.Count < 3 ? "There haven't been enough wakes to compare. Leave GpuSnooze running and look again later." : "The wakes so far don't share a cause. That often means something inside Windows or the driver. The check-up covers the usual ones."));
+                c.Put(Say(v.Wakes.Count < 3 ? "There haven't been enough wakes to compare. Leave BladeBattery running and look again later." : "The wakes so far don't share a cause. That often means something inside Windows or the driver. The check-up covers the usual ones."));
                 c.Put(Buttons(new FlatButton("Run the check-up", true, delegate { Go("checkup"); })));
                 p.Put(c);
             }
@@ -564,7 +591,7 @@ namespace GpuSnooze
             {
                 Card n = new Card();
                 n.Put(Head("Not supported on this laptop yet"));
-                n.Put(Say("This is a " + razer + ". GpuSnooze's keyboard lighting has only been tested on the " + string.Join(", ", KeyLights.TestedNames) + ", so it sends nothing to yours. Everything else in GpuSnooze should still work."));
+                n.Put(Say("This is a " + razer + ". BladeBattery's keyboard lighting has only been tested on the " + string.Join(", ", KeyLights.TestedNames) + ", so it sends nothing to yours. Everything else in BladeBattery should still work."));
                 p.Put(n);
                 return;
             }
@@ -573,7 +600,7 @@ namespace GpuSnooze
             c.Gap = Theme.S(10);
             bool on = settings.On("keyboard.enabled", false);
             TextBlock status = Quiet("Keyboard: " + lights.Status);
-            c.Put(new Option("Let GpuSnooze control the keyboard lights", "", on, delegate(bool yes)
+            c.Put(new Option("Let BladeBattery control the keyboard lights", "", on, delegate(bool yes)
             {
                 settings.Set("keyboard.enabled", yes);
                 if (yes) lights.Start(); else lights.Stop();
@@ -628,7 +655,7 @@ namespace GpuSnooze
             if (File.Exists(exe)) c.Put(new Option("Start with Windows", "Runs quietly in the tray. It needs to be running to notice wakes.", Startup.SelfOn(exe), delegate(bool on) { Startup.SetSelf(exe, on); }));
             else
             {
-                c.Put(Say("GpuSnooze is running without being installed, so it won't start with Windows."));
+                c.Put(Say("BladeBattery is running without being installed, so it won't start with Windows."));
                 c.Put(Buttons(new FlatButton("Install it", true, delegate { Setup.InstallFromApp(this); })));
             }
             c.Put(new Option("Tell me when it finds what's waking the GPU", "Once for each cause.", settings.On("notify.culprit", true), delegate(bool on) { settings.Set("notify.culprit", on); }));
@@ -645,7 +672,7 @@ namespace GpuSnooze
             p.Put(c);
 
             Card m = new Card();
-            m.Put(Head("Changes GpuSnooze has made"));
+            m.Put(Head("Changes BladeBattery has made"));
             List<Change> changes = Journal.InPlace();
             foreach (Change x in changes)
             {

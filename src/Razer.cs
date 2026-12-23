@@ -427,7 +427,7 @@ namespace GpuSnooze
             stopping.Reset();
             thread = new Thread(Run);
             thread.IsBackground = true;
-            thread.Name = "GpuSnooze keyboard";
+            thread.Name = "BladeBattery keyboard";
             thread.Start();
         }
 

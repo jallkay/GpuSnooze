@@ -65,7 +65,7 @@ function Push-Button([string]$Title, [string]$Button, [string]$Says) {
 }
 
 $installed = Join-Path $env:LOCALAPPDATA 'Programs\GpuSnooze\GpuSnooze.exe'
-$shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'GpuSnooze.lnk'
+$shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'BladeBattery.lnk'
 $data = Join-Path $env:LOCALAPPDATA 'GpuSnooze'
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $entry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\GpuSnooze'
@@ -78,9 +78,9 @@ $down = Join-Path $env:RUNNER_TEMP 'downloads'; New-Item -ItemType Directory -Fo
 Copy-Item (Join-Path $Bin 'old\GpuSnooze.exe') "$down\old.exe"; Copy-Item (Join-Path $Bin 'GpuSnooze.exe') "$down\GpuSnooze.exe"
 function Get-App { @(Get-Process GpuSnooze, old -ErrorAction SilentlyContinue) }
 Start-Process "$down\old.exe"
-$null = Wait-For { Get-Window 'GpuSnooze 0.0.1' 'Install' }; Save-Screen 'install'
-Push-Button 'GpuSnooze 0.0.1' 'Install'
-Test-That ([bool](Wait-For { (Test-Path $installed) -and (Get-Window 'GpuSnooze' 'Check-up') })) 'it installs and opens'
+$null = Wait-For { Get-Window 'BladeBattery 0.0.1' 'Install' }; Save-Screen 'install'
+Push-Button 'BladeBattery 0.0.1' 'Install'
+Test-That ([bool](Wait-For { (Test-Path $installed) -and (Get-Window 'BladeBattery' 'Check-up') })) 'it installs and opens'
 Test-That ((Get-Item $installed).VersionInfo.ProductVersion -eq '0.0.1') 'the old version is in place'
 Test-That (Test-Path $shortcut) 'Start menu shortcut'
 Test-That ((Get-Startup) -like "*$installed*") "starts with Windows: $(Get-Startup)"
@@ -88,27 +88,27 @@ Test-That ((Get-ItemProperty $entry).DisplayVersion -eq '0.0.1') 'listed in Inst
 
 Write-Host 'Updating'
 Start-Process "$down\GpuSnooze.exe"
-$null = Wait-For { Get-Window 'GpuSnooze *' 'Update' }; Save-Screen 'update'
-Push-Button 'GpuSnooze *' 'Update'
+$null = Wait-For { Get-Window 'BladeBattery *' 'Update' }; Save-Screen 'update'
+Push-Button 'BladeBattery *' 'Update'
 $new = (Get-Item "$down\GpuSnooze.exe").VersionInfo.ProductVersion
-Test-That ([bool](Wait-For { ((Get-Item $installed).VersionInfo.ProductVersion -eq $new) -and (Get-Window 'GpuSnooze' 'Check-up') })) "updated to $new and opened"
+Test-That ([bool](Wait-For { ((Get-Item $installed).VersionInfo.ProductVersion -eq $new) -and (Get-Window 'BladeBattery' 'Check-up') })) "updated to $new and opened"
 Test-That ((Get-ItemProperty $entry).DisplayVersion -eq $new) 'Installed apps shows the new version'
 Test-That ((Get-FileHash $installed).Hash -eq (Get-FileHash "$down\GpuSnooze.exe").Hash) 'the same file as the download'
 Test-That ((Get-App).Count -eq 1) "one copy running: $((Get-App).Count)"
 
 Write-Host 'Opening every page'
 foreach ($page in 'What wakes it', 'Check-up', 'Battery saver', 'Keyboard', 'Settings', 'Now') {
-    if (-not (Get-Window 'GpuSnooze' $page)) { Write-Host "  (no '$page' page on this PC)"; continue }
-    Push-Button 'GpuSnooze' $page; Start-Sleep 1
+    if (-not (Get-Window 'BladeBattery' $page)) { Write-Host "  (no '$page' page on this PC)"; continue }
+    Push-Button 'BladeBattery' $page; Start-Sleep 1
     Save-Screen ($page -replace ' ', '-')
-    Test-That ([bool](Get-Window 'GpuSnooze' 'Check-up')) "$page"
+    Test-That ([bool](Get-Window 'BladeBattery' 'Check-up')) "$page"
 }
 
 Write-Host 'Battery saver'
-Push-Button 'GpuSnooze' 'Battery saver'
-Push-Button 'GpuSnooze' 'Turn on'
-Test-That ([bool](Wait-For { Get-Window 'GpuSnooze' 'Turn off' })) 'turns on'
-Test-That ((powercfg /list) -join '' -like '*GpuSnooze*') 'its power plan exists'
+Push-Button 'BladeBattery' 'Battery saver'
+Push-Button 'BladeBattery' 'Turn on'
+Test-That ([bool](Wait-For { Get-Window 'BladeBattery' 'Turn off' })) 'turns on'
+Test-That ((powercfg /list) -join '' -like '*BladeBattery*') 'its power plan exists'
 
 Write-Host 'HDMI sound fix, without the device'
 $p = Start-Process $installed '--admin hdmi-battery' -PassThru -Wait
@@ -133,12 +133,12 @@ Write-Host 'Uninstalling'
 $u = (Get-ItemProperty $entry).UninstallString
 Test-That ($u -eq "`"$installed`" --uninstall") 'the uninstall command'
 Start-Process $installed '--uninstall'
-$null = Wait-For { Get-Window 'GpuSnooze' 'Cancel' }; Save-Screen 'uninstall'
-Push-Button 'GpuSnooze' 'OK' 'Battery saver'
-$null = Wait-For { Get-Window 'GpuSnooze' 'Yes' }; Save-Screen 'keep-history'
-Push-Button 'GpuSnooze' 'Yes' 'settings and history'
-$null = Wait-For { Get-Window 'GpuSnooze' 'OK' }; Save-Screen 'removed'
-Push-Button 'GpuSnooze' 'OK' 'has been removed'
+$null = Wait-For { Get-Window 'BladeBattery' 'Cancel' }; Save-Screen 'uninstall'
+Push-Button 'BladeBattery' 'OK' 'Battery saver'
+$null = Wait-For { Get-Window 'BladeBattery' 'Yes' }; Save-Screen 'keep-history'
+Push-Button 'BladeBattery' 'Yes' 'settings and history'
+$null = Wait-For { Get-Window 'BladeBattery' 'OK' }; Save-Screen 'removed'
+Push-Button 'BladeBattery' 'OK' 'has been removed'
 Test-That ([bool](Wait-For { -not (Get-App).Count })) 'nothing left running'
 Test-That (-not (Test-Path (Split-Path $installed))) 'program folder gone'
 Test-That (-not (Test-Path $data)) "history gone$(if (Test-Path $data) { ': ' + ((Get-ChildItem $data).Name -join ', ') })"

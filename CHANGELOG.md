@@ -1,8 +1,12 @@
 # Changelog
 
-## 0.10.0 (not released yet)
+## 0.11.0 (not released yet)
 
-Two small pop-ups about apps, on battery only and at most once an hour. Both can be turned off in Settings.
+**GpuSnooze is now called BladeBattery.** Its settings, history and folders stay where they were.
+
+**A battery graph** on the Now page: charge and power draw since you unplugged, or the last time you did. Point at it for the figures at any minute.
+
+**Two small pop-ups about apps**, on battery only and at most once an hour. Both can be turned off in Settings.
 
 - **"Edge is using a lot of power"**: when an app you're not using has worked hard in the background for ten minutes.
 - **"You haven't used these 4 apps for a while"**: apps still running that you haven't used for an hour, if together they cost enough to matter.

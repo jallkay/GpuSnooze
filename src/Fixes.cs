@@ -128,7 +128,7 @@ namespace GpuSnooze
         // GpuSnooze's own entry.
         public static bool SelfOn(string exe)
         {
-            foreach (StartupEntry e in List()) if (e.Name == About.Name) return e.Enabled && e.Command.IndexOf(exe, StringComparison.OrdinalIgnoreCase) >= 0;
+            foreach (StartupEntry e in List()) if (e.Name == About.Id) return e.Enabled && e.Command.IndexOf(exe, StringComparison.OrdinalIgnoreCase) >= 0;
             return false;
         }
 
@@ -137,9 +137,9 @@ namespace GpuSnooze
             using (RegistryKey run = Registry.CurrentUser.CreateSubKey(RunKey))
             using (RegistryKey ok = Registry.CurrentUser.CreateSubKey(ApprovedKey))
             {
-                if (on) run.SetValue(About.Name, "\"" + exe + "\" --tray");
-                else run.DeleteValue(About.Name, false);
-                ok.DeleteValue(About.Name, false);
+                if (on) run.SetValue(About.Id, "\"" + exe + "\" --tray");
+                else run.DeleteValue(About.Id, false);
+                ok.DeleteValue(About.Id, false);
             }
         }
     }

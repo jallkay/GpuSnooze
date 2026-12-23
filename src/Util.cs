@@ -11,8 +11,9 @@ namespace GpuSnooze
 {
     static class About
     {
-        public const string Name = "GpuSnooze";
-        public const string Version = "0.10.0";
+        public const string Name = "BladeBattery"; // what people see
+        public const string Id = "GpuSnooze";      // its first name: still the name of its folders, registry entries and scheduled task
+        public const string Version = "0.11.0";
         // Filled in when the project has a public home. The app never opens it by itself.
         public const string Home = "";
     }
@@ -29,7 +30,7 @@ namespace GpuSnooze
 
         public static string DefaultData
         {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), About.Name); }
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), About.Id); }
         }
 
         public static string Settings { get { return Path.Combine(data, "settings.ini"); } }

@@ -59,6 +59,7 @@ namespace GpuSnooze
         public List<Minute> Minutes = new List<Minute>();       // oldest first
         public List<Usage> Days = new List<Usage>();            // battery use by day, newest first
         public Usage SinceUnplugged = new Usage(), Recent = new Usage(), Today = new Usage();
+        public List<Minute> Spell = new List<Minute>();         // the latest stretch on battery, oldest first
         public double WhToday = double.NaN;                     // what today's wakes cost
 
         public double HoursLeft
@@ -183,7 +184,7 @@ namespace GpuSnooze
             LoadHistory();
             thread = new Thread(Run);
             thread.IsBackground = true;
-            thread.Name = "GpuSnooze monitor";
+            thread.Name = "BladeBattery monitor";
             thread.Start();
         }
 
@@ -886,10 +887,11 @@ namespace GpuSnooze
             }
             foreach (KeyValuePair<DateTime, Usage> d in days) v.Days.Insert(0, d.Value);
             if (v.Days.Count > 0 && v.Days[0].From.Date == now.Date) v.Today = v.Days[0];
+            v.Spell = BatteryGraph.Spell(all);
             for (int i = all.Count - 1; i >= 0 && all[i].Battery; i--)
             {
                 // More charge after a gap: it was plugged in while asleep or switched off.
-                if (i + 1 < all.Count && (all[i + 1].T - all[i].T).TotalMinutes > 2.5 && all[i].Pct >= 0 && all[i + 1].Pct > all[i].Pct + 1) break;
+                if (i + 1 < all.Count && BatteryGraph.ChargedBetween(all[i], all[i + 1])) break;
                 v.SinceUnplugged.Add(all[i]);
                 v.SinceUnplugged.From = all[i].T;
             }

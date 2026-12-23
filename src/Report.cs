@@ -33,7 +33,7 @@ namespace GpuSnooze
         {
             const string bios = @"HARDWARE\DESCRIPTION\System\BIOS", windows = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
             StringBuilder b = new StringBuilder();
-            b.Append("GpuSnooze ").Append(About.Version).Append('\n');
+            b.Append("BladeBattery ").Append(About.Version).Append('\n');
             b.Append("Laptop: ").Append(Reg(bios, "SystemManufacturer")).Append(' ').Append(Reg(bios, "SystemProductName")).Append('\n');
             b.Append("Processor: ").Append(Reg(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString")).Append('\n');
             b.Append("Windows: ").Append(Reg(windows, "DisplayVersion")).Append(", build ").Append(Reg(windows, "CurrentBuild")).Append('.').Append(Reg(windows, "UBR")).Append('\n');

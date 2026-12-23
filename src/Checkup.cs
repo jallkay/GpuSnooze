@@ -61,7 +61,7 @@ namespace GpuSnooze
             List<Finding> list = new List<Finding>();
             if (!v.HasGpu)
             {
-                list.Add(Make("gpu", Level.Note, "No NVIDIA GPU found", "GpuSnooze only works with NVIDIA graphics for now. The battery saver and battery history still work.", null));
+                list.Add(Make("gpu", Level.Note, "No NVIDIA GPU found", "BladeBattery only works with NVIDIA graphics for now. The battery saver and battery history still work.", null));
             }
             else
             {
@@ -152,7 +152,7 @@ namespace GpuSnooze
             {
                 if (Admin.HelperIsOld)
                 {
-                    Finding u = Make("hdmi-old", Level.Fix, "The HDMI sound fix needs updating", "This version of GpuSnooze has a newer helper than the one in use. Windows will ask for permission.", null);
+                    Finding u = Make("hdmi-old", Level.Fix, "The HDMI sound fix needs updating", "This version of BladeBattery has a newer helper than the one in use. Windows will ask for permission.", null);
                     u.ActionText = "Update it";
                     u.Action = delegate { int code; return Admin.Do("hdmi-battery", out code); };
                     list.Add(u);
@@ -176,7 +176,7 @@ namespace GpuSnooze
             if (!Admin.WindowsCanSwitch)
             {
                 f.Level = Level.Note;
-                f.Detail += "\n\nGpuSnooze can only do this on Windows 10 version 2004 or later. You can turn it off for good in Device Manager: Sound, NVIDIA High Definition Audio, Disable device.";
+                f.Detail += "\n\nBladeBattery can only do this on Windows 10 version 2004 or later. You can turn it off for good in Device Manager: Sound, NVIDIA High Definition Audio, Disable device.";
                 list.Add(f);
                 return;
             }

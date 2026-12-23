@@ -16,8 +16,9 @@ namespace GpuSnooze
     {
         const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\GpuSnooze";
 
-        public static string InstallDir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", About.Name); } }
-        public static string InstalledExe { get { return Path.Combine(InstallDir, About.Name + ".exe"); } }
+        public static string InstallDir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", About.Id); } }
+        public static string InstalledExe { get { return Path.Combine(InstallDir, About.Id + ".exe"); } }
+        static string OldShortcut { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), About.Id + ".lnk"); } }
         static string Shortcut { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), About.Name + ".lnk"); } }
         public static string ThisExe { get { return Process.GetCurrentProcess().MainModule.FileName; } }
         public static bool RunningInstalled { get { return string.Equals(ThisExe, InstalledExe, StringComparison.OrdinalIgnoreCase); } }
@@ -51,7 +52,7 @@ namespace GpuSnooze
                 s.Gap = Theme.S(10);
                 s.Padding = new Padding(Theme.S(22), Theme.S(20), Theme.S(22), Theme.S(20));
                 s.Put(new TextBlock(old == null ? "Find out what's waking your NVIDIA GPU" : "Update " + About.Name + " " + old + " to " + About.Version, Theme.Title, Theme.Text));
-                s.Put(new TextBlock("GpuSnooze sits in the tray and watches what wakes the graphics card on battery. It never changes anything unless you press a button for it, and it never goes online.", Theme.Body, Theme.Text));
+                s.Put(new TextBlock("BladeBattery sits in the tray and watches what wakes the graphics card on battery. It never changes anything unless you press a button for it, and it never goes online.", Theme.Body, Theme.Text));
                 CheckBox box = null;
                 if (old == null)
                 {
@@ -89,6 +90,7 @@ namespace GpuSnooze
                 catch (IOException) { if (i >= 20) throw; Thread.Sleep(250); } // the old copy is still closing
             }
             MakeShortcut();
+            try { File.Delete(OldShortcut); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             if (!update) Startup.SetSelf(InstalledExe, startup);
             using (RegistryKey k = Registry.CurrentUser.CreateSubKey(UninstallKey))
             {
@@ -142,10 +144,10 @@ namespace GpuSnooze
             try { changes = Journal.InPlace(true); }
             catch (Exception ex)
             {
-                MessageBox.Show("GpuSnooze can't read its list of changes, so it can't put them back. Close any program that has changes.csv open, then try again.\n\n" + ex.Message, About.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("BladeBattery can't read its list of changes, so it can't put them back. Close any program that has changes.csv open, then try again.\n\n" + ex.Message, About.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return 4;
             }
-            string text = "Remove GpuSnooze?";
+            string text = "Remove BladeBattery?";
             List<string> undo = new List<string>();
             foreach (Change c in changes) undo.Add(c.Label);
             if (Admin.HdmiInstalled) undo.Add("NVIDIA HDMI sound off on battery (Windows will ask for permission)");
@@ -166,7 +168,7 @@ namespace GpuSnooze
                 {
                     // Stay installed: nothing else could remove that task.
                     Log.Flush();
-                    MessageBox.Show("GpuSnooze hasn't been removed, because the HDMI sound fix is still in place.\n\n" + problem, About.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show("BladeBattery hasn't been removed, because the HDMI sound fix is still in place.\n\n" + problem, About.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return 4;
                 }
             }
@@ -182,17 +184,17 @@ namespace GpuSnooze
             if (failed.Count > 0)
             {
                 Log.Flush();
-                if (MessageBox.Show("Some changes couldn't be put back:\n\n" + string.Join("\n\n", failed.ToArray()) + "\n\nRemove GpuSnooze anyway?", About.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return 4;
+                if (MessageBox.Show("Some changes couldn't be put back:\n\n" + string.Join("\n\n", failed.ToArray()) + "\n\nRemove BladeBattery anyway?", About.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return 4;
             }
 
-            bool history = MessageBox.Show("Delete your GpuSnooze settings and history too?", About.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+            bool history = MessageBox.Show("Delete your BladeBattery settings and history too?", About.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
             Startup.SetSelf(InstalledExe, false);
             Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false);
-            try { File.Delete(Shortcut); } catch (IOException) { }
+            try { File.Delete(Shortcut); File.Delete(OldShortcut); } catch (IOException) { }
             Log.Flush();
             if (history && string.Equals(Paths.Data, Paths.DefaultData, StringComparison.OrdinalIgnoreCase)) DeleteOwnFiles();
             RemoveProgram();
-            MessageBox.Show("GpuSnooze has been removed.", About.Name);
+            MessageBox.Show("BladeBattery has been removed.", About.Name);
             return 0;
         }
 
