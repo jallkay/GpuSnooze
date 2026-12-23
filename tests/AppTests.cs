@@ -368,8 +368,8 @@ namespace GpuSnooze
         {
             test = "closing";
             string exe = Path.Combine(Path.GetDirectoryName(Process.GetCurrentProcess().MainModule.FileName), "standin.exe");
-            string[] kinds = { "plain", "saving", "tray", "hidden", "stubborn" };
-            Outcome[] want = { Outcome.Closed, Outcome.Asking, Outcome.Closed, Outcome.Closed, Outcome.StillRunning };
+            string[] kinds = { "plain", "saving", "tray", "hidden", "family", "stubborn" };
+            Outcome[] want = { Outcome.Closed, Outcome.Asking, Outcome.Closed, Outcome.Closed, Outcome.Closed, Outcome.StillRunning };
             Outcome[] got = new Outcome[kinds.Length];
             bool[] gone = new bool[kinds.Length];
             List<Thread> threads = new List<Thread>();
@@ -387,7 +387,7 @@ namespace GpuSnooze
                         got[n] = Closer.Close(delegate
                         {
                             Dictionary<long, ProcInfo> mine = new Dictionary<long, ProcInfo>(), all = s.Take();
-                            if (all.ContainsKey(p.Id)) mine[p.Id] = all[p.Id];
+                            foreach (KeyValuePair<long, ProcInfo> kv in all) if (kv.Key == p.Id || (kv.Value.Parent == p.Id && kv.Value.Name == "standin")) mine[kv.Key] = kv.Value;
                             return mine;
                         }, 3000);
                         gone[n] = p.HasExited;

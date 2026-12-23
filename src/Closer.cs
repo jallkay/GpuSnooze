@@ -90,30 +90,67 @@ namespace GpuSnooze
 
         static void Ask(Dictionary<long, ProcInfo> procs)
         {
-            uint session;
-            if (RmStartSession(out session, 0, new StringBuilder(64)) != 0) return;
+            // Only the app's main process, or processes. Helpers with no windows can't be asked, and Windows then refuses
+            // the lot; they finish by themselves once the main one has.
+            Dictionary<long, int> types = Types(procs);
+            Dictionary<long, ProcInfo> main = new Dictionary<long, ProcInfo>(), windowed = new Dictionary<long, ProcInfo>();
+            foreach (KeyValuePair<long, ProcInfo> kv in procs)
+            {
+                int type;
+                if (!types.TryGetValue(kv.Key, out type)) continue;
+                // Never a command-line one: Windows sends it Ctrl+C, which also stops everything else sharing its console.
+                if (type > 2) return;
+                if (type < 1) continue;
+                windowed[kv.Key] = kv.Value;
+                if (!procs.ContainsKey(kv.Value.Parent)) main[kv.Key] = kv.Value;
+            }
+            if (main.Count == 0) main = windowed;
+            if (main.Count == 0) return;
+            uint session = 0;
+            UniqueProcess[] l = Unique(main);
+            Thread t = new Thread(delegate()
+            {
+                if (RmStartSession(out session, 0, new StringBuilder(64)) != 0) return;
+                try { if (RmRegisterResources(session, 0, null, (uint)l.Length, l, 0, null) == 0) RmShutdown(session, 0, IntPtr.Zero); } // 0: never by force
+                finally { RmEndSession(session); }
+            });
+            t.IsBackground = true;
+            t.Start();
+            // Windows waits half a minute for an app that takes no notice, even once told to give up. Nobody else has to.
+            if (!t.Join(8000)) RmCancelCurrentTask(session);
+        }
+
+        // What Windows takes each process for: 0 it has no windows, 1 and 2 an ordinary program, more is a service, the
+        // desktop, a command-line program or part of Windows.
+        static Dictionary<long, int> Types(Dictionary<long, ProcInfo> procs)
+        {
+            Dictionary<long, int> types = new Dictionary<long, int>();
+            uint session, needed, why;
+            if (RmStartSession(out session, 0, new StringBuilder(64)) != 0) return types;
             try
             {
-                List<UniqueProcess> l = new List<UniqueProcess>();
-                foreach (KeyValuePair<long, ProcInfo> kv in procs)
-                {
-                    UniqueProcess u = new UniqueProcess();
-                    u.Pid = (int)kv.Key;
-                    u.StartLow = (uint)(kv.Value.Created & 0xFFFFFFFF); // so a reused process id can't be closed by mistake
-                    u.StartHigh = (uint)(kv.Value.Created >> 32);
-                    l.Add(u);
-                }
-                if (RmRegisterResources(session, 0, null, (uint)l.Count, l.ToArray(), 0, null) != 0) return;
-                // Only for ordinary windowed programs. To a command-line one Windows sends Ctrl+C, which would also stop
-                // everything else that shares its console.
-                AppFound[] found = new AppFound[l.Count + 8];
-                uint needed, count = (uint)found.Length, why;
-                if (RmGetList(session, out needed, ref count, found, out why) != 0) return;
-                for (int i = 0; i < count; i++) if (found[i].Type < 0 || found[i].Type > 2) return;
-                using (new Timer(delegate { RmCancelCurrentTask(session); }, null, 12000, Timeout.Infinite)) // it waits half a minute for one that won't
-                    RmShutdown(session, 0, IntPtr.Zero); // 0: never by force
+                UniqueProcess[] l = Unique(procs);
+                AppFound[] found = new AppFound[l.Length + 8];
+                uint count = (uint)found.Length;
+                if (RmRegisterResources(session, 0, null, (uint)l.Length, l, 0, null) == 0 && RmGetList(session, out needed, ref count, found, out why) == 0)
+                    for (int i = 0; i < count; i++) types[found[i].Process.Pid] = found[i].Type;
             }
             finally { RmEndSession(session); }
+            return types;
+        }
+
+        static UniqueProcess[] Unique(Dictionary<long, ProcInfo> procs)
+        {
+            List<UniqueProcess> l = new List<UniqueProcess>();
+            foreach (KeyValuePair<long, ProcInfo> kv in procs)
+            {
+                UniqueProcess u = new UniqueProcess();
+                u.Pid = (int)kv.Key;
+                u.StartLow = (uint)(kv.Value.Created & 0xFFFFFFFF); // so a reused process id can't be closed by mistake
+                u.StartHigh = (uint)(kv.Value.Created >> 32);
+                l.Add(u);
+            }
+            return l.ToArray();
         }
     }
 
