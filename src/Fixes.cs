@@ -189,7 +189,7 @@ namespace GpuSnooze
     class TaskInfo
     {
         public string Path, Name, Every;
-        public bool Enabled;
+        public bool Enabled, OnlyMains, WhenMissed;
 
         // Some updaters put your Windows account's id in the task's name. Nobody needs to see that.
         public static string Tidy(string name) { return System.Text.RegularExpressions.Regex.Replace(name, @"[-_ .{]*S-1-\d+(-\d+)+}?", ""); }
@@ -261,6 +261,65 @@ namespace GpuSnooze
             for (int i = 1; i <= f; i++) Walk(Get(folders, "Item", i), exeName, exePath, found, depth + 1);
         }
 
+        // App updaters running under your own account that are switched on. Windows' own tasks are left out, as are any that
+        // run as administrator or as Windows, which can't be changed from here.
+        public static List<TaskInfo> Updaters(string root)
+        {
+            List<TaskInfo> found = new List<TaskInfo>();
+            try { WalkUpdaters(Call(Connect(), "GetFolder", root), found, 0); }
+            catch (Exception ex) { Log.Write("Couldn't read the scheduled tasks: " + ex.Message); }
+            return found;
+        }
+
+        static void WalkUpdaters(object folder, List<TaskInfo> found, int depth)
+        {
+            object tasks = Call(folder, "GetTasks", 1);
+            int n = (int)Get(tasks, "Count");
+            for (int i = 1; i <= n; i++)
+            {
+                try
+                {
+                    object task = Get(tasks, "Item", i);
+                    if (!(bool)Get(task, "Enabled")) continue;
+                    object definition = Get(task, "Definition"), who = Get(definition, "Principal"), actions = Get(definition, "Actions"), settings = Get(definition, "Settings");
+                    if ((int)Get(who, "RunLevel") != 0 || (int)Get(who, "LogonType") != 3 || (int)Get(actions, "Count") == 0) continue; // 3: as you, while you're signed in
+                    object action = Get(actions, "Item", 1);
+                    if ((int)Get(action, "Type") != 0) continue;
+                    string name = (string)Get(task, "Name");
+                    if (!GpuSnooze.Updates.IsUpdater(name, (string)Get(action, "Path") ?? "", (string)Get(action, "Arguments") ?? "", (string)Get(Get(definition, "RegistrationInfo"), "Author") ?? "")) continue;
+                    TaskInfo t = new TaskInfo();
+                    t.Path = (string)Get(task, "Path");
+                    t.Name = TaskInfo.Tidy(name);
+                    t.Enabled = true;
+                    t.OnlyMains = (bool)Get(settings, "DisallowStartIfOnBatteries");
+                    t.WhenMissed = (bool)Get(settings, "StartWhenAvailable");
+                    found.Add(t);
+                }
+                catch (COMException) { }                 // one unreadable task
+                catch (UnauthorizedAccessException) { }
+                catch (IOException) { }
+            }
+            if (depth > 6) return;
+            object folders = Call(folder, "GetFolders", 0);
+            int f = (int)Get(folders, "Count");
+            for (int i = 1; i <= f; i++)
+            {
+                object sub = Get(folders, "Item", i);
+                if (!((string)Get(sub, "Path")).Equals("\\Microsoft", StringComparison.OrdinalIgnoreCase)) WalkUpdaters(sub, found, depth + 1);
+            }
+        }
+
+        // Only when plugged in or not, and whether to catch up on a start that was missed. Everything else stays as it was.
+        public static void SetPower(string path, bool onlyMains, bool whenMissed)
+        {
+            int cut = path.LastIndexOf('\\');
+            object folder = Call(Connect(), "GetFolder", cut <= 0 ? "\\" : path.Substring(0, cut)), task = Call(folder, "GetTask", path.Substring(cut + 1));
+            object definition = Get(task, "Definition"), settings = Get(definition, "Settings");
+            Invoke(settings, "DisallowStartIfOnBatteries", BindingFlags.SetProperty, new object[] { onlyMains });
+            Invoke(settings, "StartWhenAvailable", BindingFlags.SetProperty, new object[] { whenMissed });
+            Call(folder, "RegisterTaskDefinition", path.Substring(cut + 1), definition, 4, Type.Missing, Type.Missing, (int)Get(Get(definition, "Principal"), "LogonType"), Type.Missing); // 4: change it, don't create it
+        }
+
         static string Repeats(object definition)
         {
             object triggers = Get(definition, "Triggers");
@@ -305,11 +364,25 @@ namespace GpuSnooze
                     catch (FileNotFoundException) { } // the task has since been removed: nothing to put back
                     catch (DirectoryNotFoundException) { }
                 }
+                else if (c.Kind == "chrome") return UndoChrome(c);
                 else return "This version doesn't know how to undo '" + c.Kind + "'.";
                 Journal.Undone(c);
                 return null;
             }
             catch (Exception ex) { Log.Write("Couldn't undo '" + c.Label + "': " + ex.Message); return ex.Message; }
+        }
+
+        // Set by the running program, which can wait for Chrome to close. The uninstaller can't.
+        public static ChromeSaver Chrome;
+
+        static string UndoChrome(Change c)
+        {
+            int was;
+            ChromeSaver s = Chrome ?? new ChromeSaver(new Settings(Paths.Settings));
+            if (Chrome == null && s.Running()) return "Close Chrome first, or change it yourself in Chrome's settings, under Performance.";
+            string message = s.State() != ChromeSaver.Unplugged && !s.Waiting ? null : s.Want(int.TryParse(c.Before, out was) && was >= 0 ? was : 1); // 1 is what Chrome does if you've never chosen; // you've changed it since: your choice stands
+            Journal.Undone(c);
+            return message;
         }
 
         public static Change Find(string kind, string target)

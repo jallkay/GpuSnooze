@@ -569,6 +569,14 @@ namespace GpuSnooze
             o.Put(new Option("Ask Windows to use its own Energy Saver", "Holds back background work and updates. " + es, settings.On("saver.energy_saver", true), delegate(bool on) { settings.Set("saver.energy_saver", on); apply(); }));
             p.Put(o);
 
+            Card h = new Card();
+            string held = monitor.Updates.Holding;
+            h.Put(new Option("Hold app updates until I plug in", "Works whether or not the saver is on. Only apps' own updaters: not Windows, and never security software." + (held.Length > 0 ? " Held now: " + held + "." : ""), settings.On("updates.hold", false), delegate(bool on)
+            {
+                Job(delegate { return Checkup.Hold(settings, monitor, on); }, "saver")(null, EventArgs.Empty);
+            }));
+            p.Put(h);
+
             if (v.Rates.Count > 1)
             {
                 Card r = new Card();

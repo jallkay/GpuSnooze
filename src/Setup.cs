@@ -152,6 +152,8 @@ namespace GpuSnooze
             foreach (Change c in changes) undo.Add(c.Label);
             if (Admin.HdmiInstalled) undo.Add("NVIDIA HDMI sound off on battery (Windows will ask for permission)");
             if (PowerPlan.Name(Saver.PlanGuid) != null) undo.Add("Battery saver");
+            bool held = settings.Text("updates.held", "").Length > 0;
+            if (held) undo.Add("App updates held until you plug in");
             int hz = settings.Number("refresh.was", 0, 0, 1000);
             if (hz > 0) undo.Add("Screen refresh rate, back to " + hz + " Hz");
             if (undo.Count > 0) text += "\n\nThese changes will be put back first:\n  - " + string.Join("\n  - ", undo.ToArray());
@@ -174,6 +176,7 @@ namespace GpuSnooze
             }
             List<string> failed = new List<string>();
             if (!new Saver(settings).Remove()) failed.Add("Battery saver. To put it back yourself: choose another plan in Control Panel > Power Options.");
+            if (held) { string m = new Updates(settings).Release(); if (m != null) failed.Add("App updates. To put them back yourself: open each app's updater in Task Scheduler, Conditions, and untick 'Start the task only if the computer is on AC power'."); }
             foreach (Change c in changes) { string m = Undo.One(c); if (m != null) failed.Add(c.Label + ": " + m); }
             if (hz > 0)
             {

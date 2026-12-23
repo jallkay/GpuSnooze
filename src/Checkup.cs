@@ -74,6 +74,8 @@ namespace GpuSnooze
             }
             RefreshRate(list, v, settings, monitor);
             SaverCheck(list, v, settings, monitor);
+            Updaters(list, settings, monitor);
+            Chrome(list, monitor);
             Wear(list, v);
             list.Sort(delegate(Finding a, Finding b) { return a.Level != b.Level ? a.Level.CompareTo(b.Level) : 0; });
             return Stable(list);
@@ -99,6 +101,66 @@ namespace GpuSnooze
         {
             try { Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true }); return null; }
             catch (Exception ex) { return "Couldn't open that: " + ex.Message; }
+        }
+
+        static void Updaters(List<Finding> list, Settings settings, Monitor monitor)
+        {
+            if (settings.On("updates.hold", false))
+            {
+                Finding g = Make("updates", Level.Good, "App updates wait until you plug in", monitor.Updates.Holding.Length > 0 ? "Held at the moment: " + monitor.Updates.Holding + "." : "None need holding at the moment.", null);
+                g.UndoText = "Undo";
+                g.Undo = delegate { return Hold(settings, monitor, false); };
+                list.Add(g);
+                return;
+            }
+            List<string> names = new List<string>();
+            foreach (TaskInfo t in Tasks.Updaters("\\")) if (!t.OnlyMains && !names.Contains(t.Name)) names.Add(t.Name);
+            if (names.Count == 0) return;
+            Finding f = Make("updates", Level.Fix, "App updaters run on battery", "Found: " + string.Join(", ", names.ToArray()) + ". Each one works the processor and can wake the GPU. This makes them wait until you're plugged in. They still run then, and Windows' own updates and security software aren't affected.",
+                "Measured: Zoom's hourly updater started, and the GPU woke 2 seconds later.");
+            f.ActionText = "Hold them until I plug in";
+            f.Action = delegate { return Hold(settings, monitor, true); };
+            list.Add(f);
+        }
+
+        public static string Hold(Settings settings, Monitor monitor, bool on)
+        {
+            if (!settings.Set("updates.hold", on)) return "That couldn't be saved, so nothing was changed.";
+            monitor.Updates.Now();
+            monitor.Resync();
+            for (int i = 0; i < 20; i++) // done on the engine's thread
+            {
+                System.Threading.Thread.Sleep(150);
+                if ((monitor.Updates.Holding.Length > 0) == on) break;
+            }
+            return null;
+        }
+
+        static void Chrome(List<Finding> list, Monitor monitor)
+        {
+            ChromeSaver c = monitor.Chrome;
+            if (!c.Installed) return;
+            Change done = GpuSnooze.Undo.Find("chrome", "Energy Saver");
+            int? state = c.State();
+            if (c.Waiting) { list.Add(Make("chrome", Level.Note, "Chrome's Energy Saver changes when Chrome next closes", "Chrome overwrites its settings as it closes, so they can only be changed after that.", null)); return; }
+            if (state == null) return;
+            if (state >= ChromeSaver.Unplugged)
+            {
+                Finding g = Make("chrome", Level.Good, "Chrome saves power whenever you're unplugged", "It holds back background tabs and some animation.", null);
+                if (done != null) { g.UndoText = "Undo"; g.Undo = delegate { return GpuSnooze.Undo.One(done); }; }
+                list.Add(g);
+                return;
+            }
+            Finding f = Make("chrome", Level.Fix, state == 0 ? "Chrome's Energy Saver is off" : "Chrome only saves power below 20%", "Its Energy Saver holds back background tabs and some animation. This turns it on whenever you're unplugged. You can also change it in Chrome's settings, under Performance.",
+                "Not measured here yet.");
+            f.ActionText = "Turn it on when unplugged";
+            f.Action = delegate
+            {
+                string message = null;
+                Journal.Make("chrome", "Energy Saver", state.Value.ToString(Fmt.Inv), "2", "Chrome's Energy Saver on whenever unplugged", delegate { message = c.Want(ChromeSaver.Unplugged); });
+                return message;
+            };
+            list.Add(f);
         }
 
         static void ScreenWiring(List<Finding> list, View v)

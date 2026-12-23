@@ -1,0 +1,154 @@
+// Tests for holding app updates, and for Chrome's Energy Saver.
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using System.Text;
+
+namespace GpuSnooze
+{
+    static partial class Tests
+    {
+        static void Test_which_tasks_are_updaters()
+        {
+            Is(Updates.IsUpdater("ZoomUpdateTaskUser-S-1-5-21-1", @"C:\x\Zoom.exe", "--action=UpdateSchedule", ""), "Zoom");
+            Is(Updates.IsUpdater("OneDrive Reporting Task", @"C:\x\OneDriveStandaloneUpdater.exe", "/reporting", "Microsoft Corporation"), "by what it runs");
+            Is(Updates.IsUpdater("Software upgrade", "x.exe", "", ""), "upgrade");
+            Is(!Updates.IsUpdater("Backup every night", @"C:\x\backup.exe", "", ""), "not an updater");
+            Is(!Updates.IsUpdater("HandsFree On", "powershell.exe", "", ""), "your own task");
+            foreach (string s in new string[] { "Avast Update", "Bitdefender updater", "Windows Defender Update", "ESET Update", "NordVPN VPN updater", "McAfee Upgrade" }) Is(!Updates.IsUpdater(s, "x.exe", "", ""), s + " is never held");
+            Is(!Updates.IsUpdater("Update", @"C:\Program Files\Malwarebytes\u.exe", "", ""), "security software by its folder");
+            Is(Updates.IsUpdater("Reset printer update", "x.exe", "", ""), "'reset' isn't ESET");
+        }
+
+        static void Test_remembering_how_tasks_were()
+        {
+            List<HeldTask> l = HeldTask.Read(@"\ZoomUpdate:01|\Folder\One Drive {x}:10");
+            Same(2, l.Count, "two");
+            Is(!l[0].OnlyMains && l[0].WhenMissed && l[1].OnlyMains && !l[1].WhenMissed, "each with its own settings");
+            Same(@"\ZoomUpdate:01|\Folder\One Drive {x}:10", HeldTask.Write(l), "and back again");
+            Same(0, HeldTask.Read("").Count, "none");
+            Same(0, HeldTask.Read("rubbish|:|x:1|").Count, "damaged");
+        }
+
+        static void Test_changing_one_value_in_Chromes_settings()
+        {
+            string[] files = {
+                "{\"os_crypt\":{\"key\":\"abc==\"},\"performance_tuning\":{\"high_efficiency_mode\":{\"state\":2}},\"z\":[1,{\"a\":null}]}",
+                "{\"os_crypt\":{\"key\":\"abc==\"}}", "{\"performance_tuning\":{}}", "{}",
+                "{\"performance_tuning\":{\"battery_saver_mode\":{\"state\":1},\"x\":true}}",
+                "{\"a\":{\"performance_tuning\":{\"battery_saver_mode\":{\"state\":7}}},\"b\":\"\\\"performance_tuning\\\":{ }} \\\\\"}",
+                "{ \"performance_tuning\" : { \"battery_saver_mode\" : { \"other\" : 1.5e3 , \"state\" : 0 } } }" };
+            int[] was = { -1, -1, -1, -1, 1, -1, 0 };
+            for (int i = 0; i < files.Length; i++)
+            {
+                Same(was[i], ChromeSaver.Get(files[i]), "reads " + files[i]);
+                string now = ChromeSaver.With(files[i], 2);
+                Same(2, ChromeSaver.Get(now), "sets " + now);
+                Is(ChromeSaver.OnlyAdds(files[i], now), "and everything else is untouched");
+            }
+            Same("{\"os_crypt\":{\"key\":\"abc==\"},\"performance_tuning\":{\"battery_saver_mode\":{\"state\":2},\"high_efficiency_mode\":{\"state\":2}},\"z\":[1,{\"a\":null}]}", ChromeSaver.With(files[0], 2), "put in the right place");
+            Is(!ChromeSaver.OnlyAdds(files[0], files[0].Replace("abc==", "abd==")), "would notice a changed key");
+            Is(!ChromeSaver.OnlyAdds(files[0], ChromeSaver.With(files[0], 2).Replace("abc==", "abc=")), "or a missing letter");
+            Is(!ChromeSaver.OnlyAdds(files[0], "{}"), "or an emptied file");
+            foreach (string bad in new string[] { "", "[]", "{", "{\"a\":1", "{\"a\" 1}", "{\"a\":1}x", "{\"a\":\"\\\"}", "{\"a\":{\"b\":1]}", "null" })
+            {
+                bool threw = false;
+                try { ChromeSaver.With(bad, 2); } catch (FormatException) { threw = true; }
+                Is(threw, "refuses " + bad);
+            }
+        }
+
+        static void Test_waiting_for_Chrome_to_close()
+        {
+            Directory.CreateDirectory(Paths.Data);
+            Settings s = NewSettings();
+            ChromeSaver c = new ChromeSaver(s);
+            string file = Path.Combine(Paths.Data, "Local State");
+            string before = "{\"name\":\"Zoë\",\"performance_tuning\":{\"high_efficiency_mode\":{\"state\":2}}}";
+            File.WriteAllText(file, before, new UTF8Encoding(false));
+            c.File_ = file;
+            bool open = true;
+            c.Running = delegate { return open; };
+            Is(c.Want(2) != null && c.Waiting, "Chrome is open: says it will wait");
+            for (double t = 0; t < 60; t += 1) c.Tick(t);
+            Same(before, File.ReadAllText(file), "and doesn't touch the file");
+            open = false;
+            c.Tick(60);
+            Same(before, File.ReadAllText(file), "nor the moment it closes, as it may still be writing");
+            c.Tick(66);
+            Same(2, c.State().Value, "a few seconds later it's done");
+            Is(!c.Waiting, "and there's nothing left to do");
+            Is(File.ReadAllText(file).Contains("Zoë"), "other text is intact");
+            Is(File.ReadAllBytes(file)[0] == (byte)'{', "no marker added at the start");
+            Same(1, Directory.GetFiles(Paths.Data, "Local State*").Length, "no copies left behind");
+            Same(null, c.Want(1), "closed already: done at once");
+            Same(1, c.State().Value, "put back");
+            File.WriteAllText(file, "{\"half\":");
+            Is(c.Want(2) != null, "a damaged file");
+            Same("{\"half\":", File.ReadAllText(file), "is left alone");
+            Same(null, c.State(), "and isn't guessed at");
+        }
+
+        // bin\tests.exe --tasks   makes a folder of made-up scheduled tasks, holds them, puts them back and deletes them.
+        // They're set for the year 2090, so none of them ever runs.
+        static void HoldingForReal()
+        {
+            test = "holding";
+            Paths.Data = Path.Combine(Path.GetTempPath(), "BladeBattery-tasks-test");
+            const string at = "\\BladeBattery test";
+            object service = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service", true));
+            Func<object, string, object[], object> call = delegate(object o, string name, object[] a) { return o.GetType().InvokeMember(name, BindingFlags.InvokeMethod, null, o, a); };
+            object no = Type.Missing;
+            call(service, "Connect", new object[] { no, no, no, no });
+            object root = call(service, "GetFolder", new object[] { "\\" }), folder = null;
+            Action<string, bool> put = delegate(string name, bool onlyMains)
+            {
+                string xml = "<?xml version=\"1.0\" encoding=\"UTF-16\"?><Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\"><Triggers><TimeTrigger><Repetition><Interval>PT1H</Interval></Repetition><StartBoundary>2090-01-01T00:00:00</StartBoundary></TimeTrigger></Triggers>" +
+                    "<Principals><Principal id=\"a\"><LogonType>InteractiveToken</LogonType></Principal></Principals><Settings><DisallowStartIfOnBatteries>" + (onlyMains ? "true" : "false") + "</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><ExecutionTimeLimit>PT7M</ExecutionTimeLimit></Settings><Actions Context=\"a\"><Exec><Command>C:\\none\\none.exe</Command></Exec></Actions></Task>";
+                call(folder, "RegisterTask", new object[] { name, xml, 6, no, no, 3, no });
+            };
+            Func<string, TaskInfo> look = delegate(string name) { return Tasks.Updaters(at).Find(delegate(TaskInfo t) { return t.Path == at + "\\" + name; }); };
+            try
+            {
+                folder = call(root, "CreateFolder", new object[] { at, no });
+                put("Thing Updater", false); put("Other update", true); put("Avast Update", false); put("Nightly backup", false);
+                Settings s = NewSettings();
+                Updates u = new Updates(s);
+                u.Folder = at;
+                u.Sync();
+                Is(!look("Thing Updater").OnlyMains, "off to begin with");
+                s.Set("updates.hold", true);
+                u.Sync();
+                Is(look("Thing Updater").OnlyMains && look("Thing Updater").WhenMissed, "held, and catches up later");
+                Same(null, look("Avast Update"), "security software isn't looked at");
+                Same("Thing Updater", u.Holding, "says which: not the one that already waited");
+                string xmlNow = (string)call(folder, "GetTask", new object[] { "Thing Updater" }).GetType().InvokeMember("Xml", BindingFlags.GetProperty, null, call(folder, "GetTask", new object[] { "Thing Updater" }), null);
+                Is(xmlNow.Contains("PT7M") && xmlNow.Contains("2090-01-01") && xmlNow.Contains("none.exe") && xmlNow.Contains("PT1H"), "the rest of the task is as it was");
+                put("Thing Updater", false); // as Zoom does when it closes
+                u.Sync();
+                Is(look("Thing Updater").OnlyMains, "put back by its app, then held again");
+                Same(at + "\\Thing Updater:00", s.Text("updates.held", ""), "how it was is still known");
+                s.Set("updates.hold", false);
+                u.Sync();
+                Is(!look("Thing Updater").OnlyMains && !look("Thing Updater").WhenMissed, "put back");
+                Is(look("Other update").OnlyMains, "the other one untouched");
+                Same("", s.Text("updates.held", ""), "nothing left to undo");
+                s.Set("updates.hold", true);
+                u.Sync();
+                call(folder, "DeleteTask", new object[] { "Thing Updater", 0 });
+                Same(null, u.Release(), "a task that has gone is no trouble");
+            }
+            finally
+            {
+                if (folder != null)
+                {
+                    foreach (string t in new string[] { "Thing Updater", "Other update", "Avast Update", "Nightly backup" }) try { call(folder, "DeleteTask", new object[] { t, 0 }); } catch (TargetInvocationException) { }
+                    call(root, "DeleteFolder", new object[] { at.Substring(1), 0 });
+                }
+                Directory.Delete(Paths.Data, true);
+            }
+        }
+    }
+}

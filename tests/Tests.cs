@@ -30,9 +30,9 @@ namespace GpuSnooze
         static int Main(string[] args)
         {
             if (args.Length == 2 && args[0] == "--pictures") return Pictures.Make(args[1]);
-            if (args.Length == 1 && args[0] == "--closing")
+            if (args.Length == 1 && (args[0] == "--closing" || args[0] == "--tasks"))
             {
-                ClosingForReal();
+                if (args[0] == "--tasks") HoldingForReal(); else ClosingForReal();
                 Console.WriteLine(checks + " checks, " + failures + " failed.");
                 return failures == 0 ? 0 : 1;
             }

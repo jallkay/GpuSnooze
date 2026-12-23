@@ -119,6 +119,8 @@ namespace GpuSnooze
         readonly DateTime started = DateTime.Now;
         public readonly Saver Saver;
         internal readonly AppWatch Apps;
+        public readonly Updates Updates;
+        public readonly ChromeSaver Chrome;
         readonly ProcSnapshot closing = new ProcSnapshot(); // for the pop-up's thread
         Thread thread;
 
@@ -171,6 +173,8 @@ namespace GpuSnooze
             this.settings = settings;
             Saver = new Saver(settings);
             Apps = new AppWatch(settings);
+            Updates = new Updates(settings);
+            Chrome = new ChromeSaver(settings);
             analyst.Finished = OnWakeFinished;
             analyst.Started = delegate(Wake w) { OpenMinute(w.Start); minute.Wakes++; };
         }
@@ -235,6 +239,8 @@ namespace GpuSnooze
                     if (powerDue) { powerDue = false; ApplyPower(); }
                     else if (refreshTries > 0) SwitchRefresh();
                     Saver.Tick(Up);
+                    Updates.Tick(Up, onBattery);
+                    Chrome.Tick(Up);
                     Offer o = offer;
                     offer = null;
                     if (o != null) Consider(o);

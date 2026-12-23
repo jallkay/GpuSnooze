@@ -24,6 +24,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The power plan tests failed.' }
           bin\tests.exe --closing
           if ($LASTEXITCODE -ne 0) { throw 'The tests of closing apps failed.' }
+          bin\tests.exe --tasks
+          if ($LASTEXITCODE -ne 0) { throw 'The tests of holding updates failed.' }
       - name: Checksum
         shell: powershell
         run: |

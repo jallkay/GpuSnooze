@@ -23,8 +23,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("BladeBattery")]
 [assembly: AssemblyCompany("BladeBattery contributors")]
 [assembly: AssemblyCopyright("MIT licence")]
-[assembly: AssemblyVersion("0.11.0.0")]
-[assembly: AssemblyFileVersion("0.11.0.0")]
+[assembly: AssemblyVersion("0.12.0.0")]
+[assembly: AssemblyFileVersion("0.12.0.0")]
 [assembly: AssemblyInformationalVersion(GpuSnooze.About.Version)]
 [assembly: ComVisible(false)]
 
@@ -248,6 +248,7 @@ namespace GpuSnooze
             IntPtr force = ui.Handle;
             settings = new Settings(Paths.Settings);
             monitor = new Monitor(settings);
+            Undo.Chrome = monitor.Chrome;
             monitor.Notify = delegate(string title, string text, string page) { Later(delegate { noticePage = page; icon.ShowBalloonTip(10000, title, text.Length > 250 ? text.Substring(0, 250) : text, ToolTipIcon.Info); }); };
             monitor.Ask = delegate(Offer o) { Later(delegate { ShowPopup(o); }); };
             razer = KeyLights.RazerModel();

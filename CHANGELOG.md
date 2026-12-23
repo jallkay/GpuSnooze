@@ -1,10 +1,14 @@
 # Changelog
 
-## 0.11.0 (not released yet)
+## 0.12.0 (not released yet)
 
 **GpuSnooze is now called BladeBattery.** Its settings, history and folders stay where they were.
 
 **A battery graph** on the Now page: charge and power draw since you unplugged, or the last time you did. Point at it for the figures at any minute.
+
+**App updates can wait until you plug in.** One tick on the Battery saver page. Updaters such as Zoom's still run, just not on battery. Security software and Windows' own updates aren't affected.
+
+**Chrome's Energy Saver** can come on whenever you're unplugged, not only below 20%. It's in the check-up.
 
 **Two small pop-ups about apps**, on battery only and at most once an hour. Both can be turned off in Settings.
 
