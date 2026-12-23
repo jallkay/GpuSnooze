@@ -91,6 +91,30 @@ namespace GpuSnooze
             Same(null, c.State(), "and isn't guessed at");
         }
 
+        static WifiDriver Card(string id, string provider, int year, int month)
+        {
+            WifiDriver w = new WifiDriver();
+            w.Id = id; w.Provider = provider; w.Name = "Card"; w.Version = "22.80.1.1"; w.Date = new DateTime(year, month, 12);
+            return w;
+        }
+
+        static void Test_old_wifi_drivers()
+        {
+            DateTime now = new DateTime(2026, 12, 23);
+            Is(Card(@"PCI\VEN_8086&DEV_2725", "Intel", 2021, 9).IsOld(now), "five years old");
+            Is(!Card(@"PCI\VEN_8086&DEV_2725", "Intel", 2025, 6).IsOld(now), "last year's is fine");
+            Is(!Card(@"PCI\VEN_8086&DEV_2725", "Microsoft", 2016, 6).IsOld(now), "Windows' own drivers have made-up dates");
+            Is(!Card(@"PCI\VEN_8086&DEV_2725", "Intel", 1601, 1).IsOld(now), "no date known");
+            List<Finding> l = new List<Finding>();
+            Checkup.Wifi(l, new List<WifiDriver> { Card(@"PCI\VEN_8086&DEV_2725", "Intel", 2021, 9), Card(@"PCI\VEN_14C3&DEV_7961", "MediaTek, Inc.", 2022, 3), Card(@"PCI\VEN_10EC&DEV_8852", "Realtek", 2026, 3) }, now);
+            Same(2, l.Count, "only the old ones");
+            Same("Your Wi-Fi driver is from September 2021", l[0].Title, "says how old");
+            Is(l[0].Detail.Contains("Intel's own page") && l[0].ActionText.Contains("Intel"), "Intel's: from Intel");
+            Is(l[1].Detail.Contains("laptop maker") && !l[1].ActionText.Contains("Intel"), "anyone else's: from the laptop's maker");
+            Is(WifiDriver.IntelPage.StartsWith("https://www.intel.com/", StringComparison.Ordinal), "the real site");
+            foreach (WifiDriver w in WifiDriver.Read()) Console.WriteLine("  this PC: " + w.Name + ", " + w.Provider + " " + w.Version + ", " + w.Date.ToString("yyyy-MM-dd") + (w.IsOld(DateTime.Now) ? " (old)" : ""));
+        }
+
         // bin\tests.exe --tasks   makes a folder of made-up scheduled tasks, holds them, puts them back and deletes them.
         // They're set for the year 2090, so none of them ever runs.
         static void HoldingForReal()

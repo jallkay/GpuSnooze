@@ -76,6 +76,7 @@ namespace GpuSnooze
             SaverCheck(list, v, settings, monitor);
             Updaters(list, settings, monitor);
             Chrome(list, monitor);
+            Wifi(list, WifiDriver.Read(), DateTime.Now);
             Wear(list, v);
             list.Sort(delegate(Finding a, Finding b) { return a.Level != b.Level ? a.Level.CompareTo(b.Level) : 0; });
             return Stable(list);
@@ -134,6 +135,20 @@ namespace GpuSnooze
                 if ((monitor.Updates.Holding.Length > 0) == on) break;
             }
             return null;
+        }
+
+        internal static void Wifi(List<Finding> list, List<WifiDriver> cards, DateTime now)
+        {
+            foreach (WifiDriver w in cards)
+            {
+                if (!w.IsOld(now)) continue;
+                WifiDriver card = w;
+                Finding f = Make("wifi", Level.Note, w.Title, w.Detail,
+                    "On the test laptop, Wi-Fi was 1 to 2 W of a 5 W idle, the biggest part after the screen and processor. What a newer driver saves hasn't been measured yet.");
+                f.ActionText = w.FromIntel ? "Open Intel's download page" : "Open Windows' optional updates";
+                f.Action = delegate { return Open(card.FromIntel ? WifiDriver.IntelPage : "ms-settings:windowsupdate-optionalupdates"); };
+                list.Add(f);
+            }
         }
 
         static void Chrome(List<Finding> list, Monitor monitor)
