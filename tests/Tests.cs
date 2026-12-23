@@ -884,7 +884,7 @@ namespace GpuSnooze
         {
             byte[] h = Admin.HelperBytes();
             Is(h.Length > 4000 && h[0] == 'M' && h[1] == 'Z', "it's a program");
-            Is(System.Text.Encoding.UTF8.GetString(h).Contains("GpuSnooze HDMI sound helper"), "the right one");
+            Is(System.Text.Encoding.UTF8.GetString(h).Contains("BladeBattery helper"), "the right one");
         }
 
         static void Test_when_admin_rights_are_refused()

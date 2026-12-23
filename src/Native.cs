@@ -381,6 +381,12 @@ namespace GpuSnooze
             finally { CloseHandle(h); }
         }
 
+        [DllImport("user32.dll")]
+        static extern int SetDisplayConfig(uint paths, IntPtr path, uint modes, IntPtr mode, uint flags);
+
+        // Has Windows set the screens up again as it last had them. For a screen plugged in while the GPU was blocked.
+        public static void RedetectScreens() { SetDisplayConfig(0, IntPtr.Zero, 0, IntPtr.Zero, 0x8F); } // SDC_APPLY, from Windows' own record
+
         // False for a program running as administrator or as someone else, which this one isn't allowed to close.
         public static bool MayClose(long pid)
         {

@@ -16,7 +16,7 @@ $common = @('/nologo', '/platform:x64', '/optimize+', '/warn:4', '/warnaserror+'
 $src = Get-ChildItem (Join-Path $root 'src') -Filter *.cs | Sort-Object Name | ForEach-Object { $_.FullName }
 
 # The helper that the HDMI sound fix installs is carried inside the exe.
-& $csc $common /target:winexe "/out:$out\GpuSnoozeHelper.exe" "$root\helper\Helper.cs" "$root\src\Hdmi.cs" "$root\src\Native.cs"
+& $csc $common /target:winexe "/out:$out\GpuSnoozeHelper.exe" "$root\helper\Helper.cs" "$root\src\Hdmi.cs" "$root\src\Block.cs" "$root\src\Native.cs"
 if ($LASTEXITCODE -ne 0) { throw "The helper didn't build." }
 $common += "/resource:$out\GpuSnoozeHelper.exe,GpuSnoozeHelper.exe"
 

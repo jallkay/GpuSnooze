@@ -23,8 +23,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("BladeBattery")]
 [assembly: AssemblyCompany("BladeBattery contributors")]
 [assembly: AssemblyCopyright("MIT licence")]
-[assembly: AssemblyVersion("0.12.0.0")]
-[assembly: AssemblyFileVersion("0.12.0.0")]
+[assembly: AssemblyVersion("0.13.0.0")]
+[assembly: AssemblyFileVersion("0.13.0.0")]
 [assembly: AssemblyInformationalVersion(GpuSnooze.About.Version)]
 [assembly: ComVisible(false)]
 
@@ -141,9 +141,11 @@ namespace GpuSnooze
     // Hears about things only windows are told: devices coming and going, screens changing, and the laptop sleeping.
     class Ears : NativeWindow, IDisposable
     {
+        static readonly Guid MonitorKind = new Guid("e6f07b5f-ee97-4a90-b076-33f57bf4eaa7");
         static readonly Guid Audio = new Guid("6994ad04-93ef-11d0-a3cc-00a0c9223196"), AudioOut = new Guid("e6327cad-dcec-4949-ae8a-991e976a79d2"), AudioIn = new Guid("2eef81be-33fa-4800-9670-1cd474972c3f");
         readonly Action<string, string> push;
         readonly Action suspend, resume;
+        public Action Screen = delegate { };
         IntPtr registration, power;
         bool asleep;
         int resumedTick = Environment.TickCount - 60000;
@@ -168,7 +170,7 @@ namespace GpuSnooze
         {
             if (m.Msg == 0x0219 && (m.WParam.ToInt64() == 0x8000 || m.WParam.ToInt64() == 0x8004) && m.LParam != IntPtr.Zero) // arrived, removed
             {
-                try { OnDevice(m.LParam); } catch (Exception ex) { Log.Write("Device notice: " + ex.Message); }
+                try { OnDevice(m.LParam, m.WParam.ToInt64() == 0x8000); } catch (Exception ex) { Log.Write("Device notice: " + ex.Message); }
             }
             else if (m.Msg == 0x007E) push("dev:screen", "Screens changed");
             else if (m.Msg == 0x0218) OnPower(m.WParam.ToInt64()); // WM_POWERBROADCAST
@@ -194,11 +196,12 @@ namespace GpuSnooze
             }
         }
 
-        void OnDevice(IntPtr p)
+        void OnDevice(IntPtr p, bool arrived)
         {
             if (Marshal.ReadInt32(p, 4) != 5) return;
             byte[] g = new byte[16];
             Marshal.Copy(new IntPtr(p.ToInt64() + 12), g, 0, 16);
+            if (arrived && new Guid(g) == MonitorKind) Screen();
             string[] s = Describe(new Guid(g), Marshal.PtrToStringUni(new IntPtr(p.ToInt64() + 28)) ?? "");
             if (s != null) push(s[0], s[1]);
         }
@@ -232,13 +235,14 @@ namespace GpuSnooze
         readonly string razer;
         readonly NotifyIcon icon;
         readonly Ears ears;
-        readonly ToolStripMenuItem saver;
+        readonly ToolStripMenuItem saver, gpu;
         readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
         readonly Dictionary<string, Icon> icons = new Dictionary<string, Icon>();
         readonly Control ui = new Control();   // for getting back onto this thread
         readonly RegisteredWaitHandle showWait, exitWait;
         MainForm window;
         Popup popup;
+        GpuPopup gpuPopup;
         string noticePage = "now";
         bool wasBattery;
 
@@ -264,6 +268,21 @@ namespace GpuSnooze
             menu.Items.Add(new ToolStripSeparator());
             saver = new ToolStripMenuItem("Battery saver", null, delegate { monitor.Saver.Switch(!monitor.Saver.On); monitor.Resync(); });
             menu.Items.Add(saver);
+            gpu = new ToolStripMenuItem("NVIDIA GPU");
+            ToolStripMenuItem state = new ToolStripMenuItem("");
+            state.Enabled = false;
+            ToolStripMenuItem hour = new ToolStripMenuItem("Let apps use it for an hour", null, delegate { monitor.Guard.AllowAll(60); }),
+                mains = new ToolStripMenuItem("Let apps use it until I plug in", null, delegate { monitor.Guard.AllowAll(0); }),
+                again = new ToolStripMenuItem("Keep apps off it again", null, delegate { monitor.Guard.BlockAgain(); });
+            gpu.DropDownItems.AddRange(new ToolStripItem[] { state, hour, mains, again });
+            menu.Items.Add(gpu);
+            menu.Opening += delegate
+            {
+                gpu.Visible = Block.Installed && settings.On("gpu.block", true);
+                state.Text = monitor.Guard.Status;
+                hour.Visible = mains.Visible = monitor.Latest.OnBattery && !monitor.Guard.AllowedForNow;
+                again.Visible = monitor.Guard.AllowedForNow;
+            };
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Exit", null, delegate { Quit(); });
             menu.Opening += delegate { saver.Checked = monitor.Saver.On; saver.Text = monitor.Saver.On ? "Battery saver (" + monitor.Saver.Status.ToLowerInvariant() + ")" : "Battery saver"; };
@@ -274,6 +293,8 @@ namespace GpuSnooze
             icon.BalloonTipClicked += delegate { Show(noticePage); };
 
             ears = new Ears(monitor.Push, monitor.OnSuspend, delegate { monitor.OnResume(); if (lights != null) lights.Apply(false); });
+            ears.Screen = monitor.OnScreen;
+            monitor.Guard.Ask = delegate(GpuUser u) { Later(delegate { AskGpu(u); }); };
             if (lights != null) monitor.SettingsEdited = delegate
             {
                 Later(delegate
@@ -301,6 +322,15 @@ namespace GpuSnooze
         void Later(Action a)
         {
             try { ui.BeginInvoke(a); } catch (InvalidOperationException) { } // closing
+        }
+
+        void AskGpu(GpuUser app)
+        {
+            if (gpuPopup != null && !gpuPopup.IsDisposed) return;
+            if (window == null || window.IsDisposed) Theme.Load();
+            gpuPopup = new GpuPopup(app, delegate { return monitor.Guard.Allow(app.Path); }, delegate { monitor.Guard.NeverAsk(app.Path); });
+            gpuPopup.FormClosed += delegate { gpuPopup = null; };
+            gpuPopup.Show();
         }
 
         void ShowPopup(Offer offer)
@@ -361,6 +391,7 @@ namespace GpuSnooze
         {
             timer.Stop();
             if (popup != null && !popup.IsDisposed) popup.Close();
+            if (gpuPopup != null && !gpuPopup.IsDisposed) gpuPopup.Close();
             if (window != null && !window.IsDisposed) window.Close();
             icon.Visible = false;
             ExitThread();

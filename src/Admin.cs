@@ -31,7 +31,7 @@ namespace GpuSnooze
         public const int Ok = 0, Declined = 1, NotAdmin = 2, NoDevice = 3, Failed = 4, Missing = 5, NoFiles = 6, NoTask = 7, NoSwitch = 8;
         // Goes up when helper/Helper.cs or src/Hdmi.cs changes, so people who already have the fix are offered the new one.
         public const string HelperVersion = "1";
-        const string TaskName = "GpuSnooze HDMI sound", HelperName = "GpuSnoozeHelper.exe";
+        const string TaskName = "GpuSnooze HDMI sound", BlockTask = "BladeBattery GPU block", HelperName = "GpuSnoozeHelper.exe";
 
         static string HelperExe { get { return Path.Combine(Hdmi.Dir, HelperName); } }
 
@@ -107,7 +107,7 @@ namespace GpuSnooze
                 else Log.Write("Couldn't start with admin rights: " + ex.Message);
             }
             string text = Explain(code);
-            Log.Write("HDMI sound, " + job + ": " + text);
+            Log.Write("Admin job " + job + ": " + text);
             return code == Ok ? null : text;
         }
 
@@ -137,8 +137,11 @@ namespace GpuSnooze
                 if (job == "hdmi-always") return Install("always");
                 if (job == "hdmi-undo") return Remove(false);
                 if (job == "hdmi-undo-anyway") return Remove(true);
+                if (job == "block-on") return BlockOn();
+                if (job == "block-off") return BlockOff();
+                if (job == "block-off-hdmi-undo") { int code = BlockOff(); return code != Ok ? code : Remove(false); } // for the uninstaller, to ask only once
             }
-            catch (Exception ex) { Hdmi.Note("Error: " + ex.Message); }
+            catch (Exception ex) { Hdmi.Note("Error: " + ex.Message); Block.Note("Error: " + ex.Message); }
             return Failed;
         }
 
@@ -155,7 +158,7 @@ namespace GpuSnooze
             state.Helper = HelperVersion;
             try
             {
-                FreshFolder();
+                FreshFolder(Hdmi.Dir, TaskName);
                 Hdmi.Save(state); // before anything else, so that a half-finished job can still be seen and undone
                 WriteHelper();
             }
@@ -186,17 +189,74 @@ namespace GpuSnooze
             foreach (string id in state.Off) if (Hdmi.IsDisabled(id)) ok &= Hdmi.Set(id, true, Native.OnBattery());
             if (!ok) return Failed; // the record stays, so it can be tried again
             File.Delete(Hdmi.StateFile);
-            try { DeleteFolder(); }
+            try { DeleteFolder(Hdmi.Dir); }
             catch (IOException) { }                  // the helper is still finishing: an empty-handed copy that nothing runs
             catch (UnauthorizedAccessException) { }
             return Ok;
         }
 
-        // A folder that only administrators and SYSTEM can change, whatever was there before.
-        static void FreshFolder()
+        // ---------- keeping apps off the GPU ----------
+        internal static int BlockOn()
         {
-            Hdmi.Tool("schtasks.exe", "/end /tn \"" + TaskName + "\"");
-            DeleteFolder();
+            string exe = Path.Combine(Block.Dir, HelperName), xml = Path.Combine(Block.Dir, "task.xml");
+            try
+            {
+                FreshFolder(Block.Dir, BlockTask);
+                File.WriteAllBytes(exe, HelperBytes());
+                File.WriteAllText(xml, BlockTaskXml(exe), Encoding.Unicode);
+            }
+            catch (Exception) { BlockOff(); return NoFiles; }
+            int code = Hdmi.Tool("schtasks.exe", "/create /f /tn \"" + BlockTask + "\" /xml \"" + xml + "\"");
+            File.Delete(xml);
+            if (code != 0) { BlockOff(); return NoTask; }
+            File.WriteAllLines(Block.StateFile, new string[] { "helper=" + Block.HelperVersion });
+            Block.Note("Installed.");
+            return Hdmi.Tool("schtasks.exe", "/run /tn \"" + BlockTask + "\"") == 0 ? Ok : NoTask;
+        }
+
+        internal static int BlockOff()
+        {
+            Hdmi.Tool("schtasks.exe", "/end /tn \"" + BlockTask + "\""); // which also lets go of the files
+            Hdmi.Tool("schtasks.exe", "/delete /f /tn \"" + BlockTask + "\"");
+            if (Hdmi.Tool("schtasks.exe", "/query /tn \"" + BlockTask + "\"") == 0) return Failed;
+            for (int i = 0; i < 20; i++) // the helper can take a moment to finish
+            {
+                try { if (File.Exists(Block.StateFile)) File.Delete(Block.StateFile); DeleteFolder(Block.Dir); return Ok; }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+                System.Threading.Thread.Sleep(250);
+            }
+            return File.Exists(Block.StateFile) ? Failed : Ok;
+        }
+
+        public static bool BlockHelperIsOld
+        {
+            get
+            {
+                try { return Block.Installed && Array.IndexOf(File.ReadAllLines(Block.StateFile), "helper=" + Block.HelperVersion) < 0; }
+                catch (IOException) { return false; }
+                catch (UnauthorizedAccessException) { return false; }
+            }
+        }
+
+        public static string BlockTaskXml(string exe)
+        {
+            return "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n" +
+                "<Task version=\"1.3\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\n" +
+                "  <RegistrationInfo><Description>BladeBattery: keeps apps from opening the NVIDIA GPU on battery, while BladeBattery is running. Turn it off on BladeBattery's Battery saver page.</Description></RegistrationInfo>\r\n" +
+                "  <Triggers><BootTrigger><Enabled>true</Enabled></BootTrigger></Triggers>\r\n" +
+                "  <Principals><Principal id=\"Author\"><UserId>S-1-5-18</UserId><RunLevel>HighestAvailable</RunLevel></Principal></Principals>\r\n" +
+                "  <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>" +
+                "<StartWhenAvailable>true</StartWhenAvailable><Enabled>true</Enabled><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>7</Priority><RestartOnFailure><Interval>PT1M</Interval><Count>3</Count></RestartOnFailure></Settings>\r\n" +
+                "  <Actions Context=\"Author\"><Exec><Command>" + SecurityElement.Escape("\"" + exe + "\"") + "</Command><Arguments>--block</Arguments></Exec></Actions>\r\n" +
+                "</Task>\r\n";
+        }
+
+        // A folder that only administrators and SYSTEM can change, whatever was there before.
+        static void FreshFolder(string dir, string task)
+        {
+            Hdmi.Tool("schtasks.exe", "/end /tn \"" + task + "\"");
+            DeleteFolder(dir);
             DirectorySecurity s = new DirectorySecurity();
             s.SetAccessRuleProtection(true, false);
             SecurityIdentifier admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
@@ -204,7 +264,7 @@ namespace GpuSnooze
             Allow(s, admins, FileSystemRights.FullControl);
             Allow(s, new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null), FileSystemRights.ReadAndExecute);
             s.SetOwner(admins);
-            Directory.CreateDirectory(Hdmi.Dir, s);
+            Directory.CreateDirectory(dir, s);
         }
 
         static void Allow(DirectorySecurity s, SecurityIdentifier who, FileSystemRights what)
@@ -212,11 +272,11 @@ namespace GpuSnooze
             s.AddAccessRule(new FileSystemAccessRule(who, what, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
         }
 
-        static void DeleteFolder()
+        static void DeleteFolder(string dir)
         {
-            if (!Directory.Exists(Hdmi.Dir)) return;
-            bool link = (File.GetAttributes(Hdmi.Dir) & FileAttributes.ReparsePoint) != 0;
-            Directory.Delete(Hdmi.Dir, !link); // if it's a link to somewhere else, remove the link and leave that place alone
+            if (!Directory.Exists(dir)) return;
+            bool link = (File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0;
+            Directory.Delete(dir, !link); // if it's a link to somewhere else, remove the link and leave that place alone
         }
 
         public static byte[] HelperBytes()

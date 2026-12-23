@@ -569,6 +569,8 @@ namespace GpuSnooze
             o.Put(new Option("Ask Windows to use its own Energy Saver", "Holds back background work and updates. " + es, settings.On("saver.energy_saver", true), delegate(bool on) { settings.Set("saver.energy_saver", on); apply(); }));
             p.Put(o);
 
+            if (v.HasGpu && v.HasOtherGpu) p.Put(GpuCard());
+
             Card h = new Card();
             string held = monitor.Updates.Holding;
             h.Put(new Option("Hold app updates until I plug in", "Works whether or not the saver is on. Only apps' own updaters: not Windows, and never security software." + (held.Length > 0 ? " Held now: " + held + "." : ""), settings.On("updates.hold", false), delegate(bool on)
@@ -589,6 +591,56 @@ namespace GpuSnooze
                     }));
                 p.Put(r);
             }
+        }
+
+        Card GpuCard()
+        {
+            Card c = new Card();
+            c.Gap = Theme.S(8);
+            c.Put(Head("Keep apps off the NVIDIA GPU on battery"));
+            if (!Block.Installed)
+            {
+                c.Put(Say("Apps that try to open it are told it isn't supported, so they use the built-in graphics and the GPU stays asleep. You choose which apps are allowed. Plugged in, nothing changes."));
+                c.Put(Quiet("New, and tested on one laptop. A few apps may show an error instead of using the built-in graphics. Some wakes still get through: OpenCL, and programs that ask Windows for a list of video cards."));
+                c.Put(Buttons(new FlatButton("Turn it on", true, Job(delegate
+                {
+                    int code;
+                    settings.Set("gpu.block", true);
+                    return Admin.Do("block-on", out code);
+                }, "saver"))));
+                c.Put(Quiet("Windows will ask for permission, to add a small helper. It only works while BladeBattery is running."));
+                return c;
+            }
+            TextBlock status = Say(monitor.Guard.Status + ".");
+            Action<View> before = live;
+            live = delegate(View now) { if (before != null) before(now); string t = monitor.Guard.Status + "."; if (status.Text != t) { status.Text = t; Changed(); } };
+            c.Put(new Option("On", "", settings.On("gpu.block", true), delegate(bool on) { settings.Set("gpu.block", on); monitor.Resync(); }));
+            c.Put(status);
+            if (Admin.BlockHelperIsOld) { c.Put(Quiet("This version has a newer helper than the one in use.")); c.Put(Buttons(new FlatButton("Update the helper", true, Job(delegate { int code; return Admin.Do("block-on", out code); }, "saver")))); }
+            List<string> allowed = monitor.Guard.Allowed;
+            c.Put(Say(allowed.Count == 0 ? "No apps are allowed yet. You'll be asked when you open a game." : "Allowed on battery:"));
+            foreach (string a in allowed)
+            {
+                string path = a;
+                Row r = Buttons(new FlatButton("Remove", false, delegate { monitor.Guard.Forget(path); Go("saver"); }));
+                TextBlock name = Say(GpuGuard.NameOf(path));
+                name.Size = new Size(Theme.S(300), name.HeightFor(Theme.S(300)));
+                r.Controls.Add(name);
+                c.Put(r);
+            }
+            c.Put(Buttons(new FlatButton("Allow an app", false, delegate
+            {
+                using (OpenFileDialog d = new OpenFileDialog())
+                {
+                    d.Title = "Choose the app's program file";
+                    d.Filter = "Programs (*.exe)|*.exe";
+                    if (d.ShowDialog(this) != DialogResult.OK) return;
+                    string problem = monitor.Guard.Allow(d.FileName);
+                    if (problem != null) MessageBox.Show(this, problem, About.Name);
+                    Go("saver");
+                }
+            }), new FlatButton("Remove the helper", false, Job(delegate { int code; return Admin.Do("block-off", out code); }, "saver"))));
+            return c;
         }
 
         // ---------- Keyboard ----------
@@ -671,6 +723,7 @@ namespace GpuSnooze
             c.Put(new Option("Tell me if sleep used a lot of battery", "After an hour or more asleep, if it lost 5% or more.", settings.On("notify.sleep", true), delegate(bool on) { settings.Set("notify.sleep", on); }));
             c.Put(new Option("Tell me when an app uses a lot of power in the background", "On battery, after 10 minutes of hard work while you're using something else.", settings.On("notify.busy", true), delegate(bool on) { settings.Set("notify.busy", on); }));
             c.Put(new Option("Offer to close apps I'm not using", "On battery, once they've gone unused for an hour. Nothing closes unless you say so.", settings.On("notify.unused", true), delegate(bool on) { settings.Set("notify.unused", on); }));
+            if (Block.Installed) c.Put(new Option("Ask when I open a game on battery", "Whether it may use the NVIDIA GPU, while apps are being kept off it.", settings.On("notify.gpu", true), delegate(bool on) { settings.Set("notify.gpu", on); }));
             string never = settings.Text("apps.never", "").Trim('|');
             if (never.Length > 0)
             {
@@ -689,9 +742,10 @@ namespace GpuSnooze
                 m.Put(Buttons(new FlatButton("Undo", false, Job(delegate { return Undo.One(change); }, "settings"))));
             }
             if (Admin.HdmiInstalled) m.Put(Say("NVIDIA HDMI sound is switched off on battery. Undo it on the Check-up page."));
+            if (Block.Installed) m.Put(Say("A helper keeps apps off the NVIDIA GPU on battery. Remove it on the Battery saver page."));
             if (v.SaverOn) m.Put(Say("The battery saver is on. Turn it off on its own page."));
             if (settings.On("refresh.enabled", false)) m.Put(Say("The screen's refresh rate changes with the power source. Undo it on the Check-up page."));
-            if (changes.Count == 0 && !Admin.HdmiInstalled && !v.SaverOn && !settings.On("refresh.enabled", false)) m.Put(Say("None at the moment."));
+            if (changes.Count == 0 && !Admin.HdmiInstalled && !Block.Installed && !v.SaverOn && !settings.On("refresh.enabled", false)) m.Put(Say("None at the moment."));
             p.Put(m);
 
             Card a = new Card();

@@ -1,5 +1,5 @@
-// The small window by the clock that asks about apps. It never takes the keyboard away from what you're doing, and goes
-// away by itself after a minute.
+// The small windows by the clock. They never take the keyboard away from what you're doing, and go away by themselves
+// after a minute.
 
 using System;
 using System.Collections.Generic;
@@ -9,27 +9,16 @@ using System.Windows.Forms;
 
 namespace GpuSnooze
 {
-    class Popup : Form
+    abstract class Bubble : Form
     {
-        readonly Offer offer;
-        readonly HashSet<string> ticked = new HashSet<string>();
-        readonly Stack body = new Stack();
+        protected readonly Stack body = new Stack();
         readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
-        TextBlock gain;
-        FlatButton close, never;
-        int left = 60;
-        bool answered, closing;
+        protected int left = 60;       // seconds until it goes away
+        protected bool busy;           // working on something: stay
 
-        // Asked for by the buttons. All but Close are called on this window's thread; Close on one of its own.
-        public Func<string, Outcome> CloseApp;
-        public Action<List<string>, double> Quiet = delegate { };  // these apps, for this many hours
-        public Action<List<string>> Never = delegate { };
-
-        public Popup(Offer offer)
+        protected Bubble(string title)
         {
-            this.offer = offer;
-            foreach (OfferedApp a in offer.Apps) ticked.Add(a.Key);
-            Text = offer.Title;
+            Text = title;
             Font = Theme.Body;
             BackColor = Theme.Card;
             ForeColor = Theme.Text;
@@ -43,12 +32,13 @@ namespace GpuSnooze
             body.Gap = Theme.S(9);
             body.Padding = new Padding(Theme.S(18), Theme.S(15), Theme.S(18), Theme.S(16));
             Controls.Add(body);
-            Question();
-            Fit();
             timer.Interval = 1000;
             timer.Tick += delegate { Second(); };
             timer.Start();
         }
+
+        // Nobody answered in time.
+        protected virtual void TimeUp() { Close(); }
 
         protected override bool ShowWithoutActivation { get { return true; } }
 
@@ -70,12 +60,86 @@ namespace GpuSnooze
             try { Native.DwmSetWindowAttribute(Handle, 33, ref round, 4); } catch (EntryPointNotFoundException) { } catch (DllNotFoundException) { }
         }
 
-        void Fit()
+        protected void Fit()
         {
             int width = Theme.S(436);
             ClientSize = new Size(width, body.HeightFor(width));
             Rectangle r = Screen.PrimaryScreen.WorkingArea;
             Location = new Point(r.Right - Width - Theme.S(14), r.Bottom - Height - Theme.S(14));
+        }
+
+        void Second()
+        {
+            if (busy) return;
+            if (Bounds.Contains(Cursor.Position) || ContainsFocus) { left = Math.Max(left, 15); return; } // still being read
+            if (--left <= 0) TimeUp();
+        }
+
+        protected void Clear(string title)
+        {
+            List<Control> old = new List<Control>();
+            foreach (Control c in body.Controls) old.Add(c);
+            body.Controls.Clear();
+            foreach (Control c in old) c.Dispose();
+            Text = title;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) timer.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+
+    // Asks whether an app may use the NVIDIA GPU on battery.
+    class GpuPopup : Bubble
+    {
+        public GpuPopup(GpuUser app, Func<string> allow, Action never) : base(app.Label + " may want the NVIDIA GPU")
+        {
+            body.Put(new TextBlock(Text, Theme.Heading, Theme.Text));
+            body.Put(new TextBlock("Apps are being kept off it while you're on battery, so " + app.Label + " is using the built-in graphics. Games will run better on the NVIDIA GPU, but it can use 30 W or more.", Theme.Body, Theme.Text));
+            Row r = new Row();
+            r.Controls.Add(new FlatButton("Allow it", true, delegate
+            {
+                string problem = allow();
+                Clear(problem == null ? app.Label + " is allowed" : "That didn't work");
+                left = 20;
+                body.Put(new TextBlock(Text, Theme.Heading, Theme.Text));
+                body.Put(new TextBlock(problem ?? "Close " + app.Label + " and open it again, because apps choose their graphics when they start. From now on it's allowed whenever you open it. You can change that on the Battery saver page.", Theme.Body, Theme.Text));
+                Row ok = new Row();
+                ok.Controls.Add(new FlatButton("OK", true, delegate { Close(); }));
+                body.Put(ok);
+                body.PerformLayout();
+                Fit();
+            }));
+            FlatButton no = new FlatButton("Not now", false, delegate { Close(); });
+            r.Controls.Add(no);
+            CancelButton = no;
+            r.Controls.Add(new FlatButton("Never ask about this app", false, delegate { never(); Close(); }));
+            body.Put(r);
+            Fit();
+        }
+    }
+
+    class Popup : Bubble
+    {
+        readonly Offer offer;
+        readonly HashSet<string> ticked = new HashSet<string>();
+        TextBlock gain;
+        FlatButton close, never;
+        bool answered;
+
+        // Asked for by the buttons. All but Close are called on this window's thread; Close on one of its own.
+        public Func<string, Outcome> CloseApp;
+        public Action<List<string>, double> Quiet = delegate { };  // these apps, for this many hours
+        public Action<List<string>> Never = delegate { };
+
+        public Popup(Offer offer) : base(offer.Title)
+        {
+            this.offer = offer;
+            foreach (OfferedApp a in offer.Apps) ticked.Add(a.Key);
+            Question();
+            Fit();
         }
 
         void Question()
@@ -130,13 +194,7 @@ namespace GpuSnooze
             if (Created) { body.PerformLayout(); Fit(); }
         }
 
-        void Second()
-        {
-            if (closing) return;
-            if (Bounds.Contains(Cursor.Position) || ContainsFocus) { left = Math.Max(left, 15); return; } // still being read
-            if (--left > 0) return;
-            if (!answered) Answer(1); else Close();
-        }
+        protected override void TimeUp() { if (!answered) Answer(1); else Close(); }
 
         void Answer(double hours)
         {
@@ -148,8 +206,8 @@ namespace GpuSnooze
         void CloseThem()
         {
             List<string> keys = Chosen();
-            if (keys.Count == 0 || closing) return;
-            answered = closing = true;
+            if (keys.Count == 0 || busy) return;
+            answered = busy = true;
             Replace("Closing...", "Asking " + (keys.Count == 1 ? "it" : "them") + " to close. If one asks about saving, answer it as usual.", false);
             Dictionary<string, Outcome> results = new Dictionary<string, Outcome>();
             Thread t = new Thread(delegate()
@@ -167,7 +225,7 @@ namespace GpuSnooze
 
         internal void Done(Dictionary<string, Outcome> results)
         {
-            closing = false;
+            busy = false;
             left = 15;
             List<string> open = new List<string>();
             foreach (KeyValuePair<string, Outcome> r in results) if (r.Value != Outcome.Closed) open.Add(r.Key);
@@ -198,12 +256,8 @@ namespace GpuSnooze
 
         void Replace(string title, string text, bool ok)
         {
-            List<Control> old = new List<Control>();
-            foreach (Control c in body.Controls) old.Add(c);
-            body.Controls.Clear();
-            foreach (Control c in old) c.Dispose();
+            Clear(title);
             close = never = null;
-            Text = title;
             body.Put(new TextBlock(title, Theme.Heading, Theme.Text));
             body.Put(new TextBlock(text, Theme.Body, Theme.Text));
             if (ok)
@@ -216,12 +270,6 @@ namespace GpuSnooze
             }
             body.PerformLayout();
             Fit();
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing) timer.Dispose();
-            base.Dispose(disposing);
         }
     }
 }

@@ -140,9 +140,12 @@ namespace GpuSnooze
             foreach (KeyValuePair<string, Offer> kv in new Dictionary<string, Offer> { { "popup-busy", busy }, { "popup-kept", kept }, { "popup-unused", unused }, { "popup-one", one } })
                 using (Popup p = new Popup(kv.Value)) Snap(p, Path.Combine(dir, kv.Key + end), null);
             using (Popup p = new Popup(unused)) Snap(p, Path.Combine(dir, "popup-done" + end), delegate { p.Done(r); });
+            GpuUser game = new GpuUser();
+            game.Label = "Age of Empires II";
+            using (GpuPopup p = new GpuPopup(game, delegate { return null; }, delegate { })) Snap(p, Path.Combine(dir, "popup-gpu" + end), null);
         }
 
-        static void Snap(Popup p, string path, Action after)
+        static void Snap(Form p, string path, Action after)
         {
             p.Location = new Point(-6000, 0);
             p.Show();

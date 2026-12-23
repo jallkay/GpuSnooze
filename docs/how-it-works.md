@@ -37,6 +37,19 @@ Counts are kept for 7 days. Things that happen while the GPU is already awake ar
 
 Power comes from the battery's own gauge, so it only works on battery. For each wake GpuSnooze adds up the draw above the level just before it. The gauge is slow: a 2-second wake shows up as about 12 seconds of higher draw, but the total comes out right.
 
+## Keeping apps off the NVIDIA GPU
+
+An app has to load NVIDIA's driver files before it can open the GPU. On battery, a small helper holds those files open for itself, so Windows tells the app the GPU isn't supported. The app uses the built-in graphics and the GPU never wakes. Nothing on disk is changed.
+
+What was tried first, on a Razer Blade 14 (2021):
+
+- **Windows' "power saving" graphics choice** only changes which GPU an app prefers. An app that opens the NVIDIA GPU anyway still wakes it.
+- **Disabling the GPU in Device Manager** used 24 W more than leaving it asleep. Its driver is what lets the power be cut.
+
+With the block on, DirectX 11 and 12, Vulkan and CUDA were all refused and the GPU stayed asleep. OpenCL, and programs that ask Windows for a list of video cards, still wake it.
+
+The helper runs as SYSTEM, because Windows ignores an ordinary program's hold on system files. It takes one yes-or-no from BladeBattery and nothing else. It lets go when you plug in, when an approved app starts, when a screen needs the GPU, and whenever BladeBattery isn't running.
+
 ## The pop-ups about apps
 
 Every ten seconds GpuSnooze adds up the processor time of each app, all its processes together, and notes which app is in front. It asks only on battery, only when someone's at the laptop, never over a full-screen window, and at most once an hour.

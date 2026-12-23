@@ -121,6 +121,7 @@ namespace GpuSnooze
         internal readonly AppWatch Apps;
         public readonly Updates Updates;
         public readonly ChromeSaver Chrome;
+        public readonly GpuGuard Guard;
         readonly ProcSnapshot closing = new ProcSnapshot(); // for the pop-up's thread
         Thread thread;
 
@@ -175,6 +176,7 @@ namespace GpuSnooze
             Apps = new AppWatch(settings);
             Updates = new Updates(settings);
             Chrome = new ChromeSaver(settings);
+            Guard = new GpuGuard(settings);
             analyst.Finished = OnWakeFinished;
             analyst.Started = delegate(Wake w) { OpenMinute(w.Start); minute.Wakes++; };
         }
@@ -202,6 +204,7 @@ namespace GpuSnooze
                 CloseMinute(DateTime.Now);
                 SaveSignals();
             }
+            Guard.Close();
             battery.Dispose();
             Log.Flush();
         }
@@ -241,6 +244,7 @@ namespace GpuSnooze
                     Saver.Tick(Up);
                     Updates.Tick(Up, onBattery);
                     Chrome.Tick(Up);
+                    if (Guard.RedoScreens && !Block.Holding) { Guard.RedoScreens = false; Native.RedetectScreens(); }
                     Offer o = offer;
                     offer = null;
                     if (o != null) Consider(o);
@@ -348,6 +352,9 @@ namespace GpuSnooze
             analyst.Tick(now, awake, onBattery, status.Watts, signals, delegate(Wake w) { Details(w, prev, snap); }, r.AsleepAt);
             if (snap != null) lastProcs = snap;
             Apps.Front(frontPid, lastProcs);
+            bool nvidiaScreen = false, otherScreen = false;
+            foreach (ScreenInfo s in screens) { nvidiaScreen |= s.OnNvidia; otherScreen |= !s.Internal; }
+            Guard.Tick(up, onBattery, lastProcs, frontPid, nvidiaScreen, otherScreen);
             if (snap != null) Apps.Add(up, snap, onBattery);
 
             if (awake && power != GpuPower.Awake) awakeSince = now;
@@ -774,6 +781,8 @@ namespace GpuSnooze
             }
             Push("sys:resume", "The laptop woke from sleep");
         }
+
+        public void OnScreen() { lock (gate) { Guard.ScreenArrived(); screensDue = 0; } hurry.Set(); }
 
         public void OnUnlock()
         {

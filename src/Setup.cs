@@ -151,6 +151,7 @@ namespace GpuSnooze
             List<string> undo = new List<string>();
             foreach (Change c in changes) undo.Add(c.Label);
             if (Admin.HdmiInstalled) undo.Add("NVIDIA HDMI sound off on battery (Windows will ask for permission)");
+            if (Block.Installed) undo.Add("Keeping apps off the NVIDIA GPU (Windows will ask for permission)");
             if (PowerPlan.Name(Saver.PlanGuid) != null) undo.Add("Battery saver");
             bool held = settings.Text("updates.held", "").Length > 0;
             if (held) undo.Add("App updates held until you plug in");
@@ -160,10 +161,21 @@ namespace GpuSnooze
             if (MessageBox.Show(text, About.Name, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return 1;
 
             Program.StopRunningCopy();
+            if (Block.Installed && !Admin.HdmiInstalled)
+            {
+                int code;
+                string problem = Admin.Do("block-off", out code);
+                if (problem != null)
+                {
+                    Log.Flush();
+                    MessageBox.Show("BladeBattery hasn't been removed, because the helper that keeps apps off the NVIDIA GPU is still in place.\n\n" + problem, About.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return 4;
+                }
+            }
             if (Admin.HdmiInstalled)
             {
                 int code;
-                string problem = Admin.Do("hdmi-undo", out code);
+                string problem = Admin.Do(Block.Installed ? "block-off-hdmi-undo" : "hdmi-undo", out code);
                 if (code == Admin.Missing && MessageBox.Show(problem + "\n\nRemove the fix anyway? If the device comes back turned off, turn it on in Device Manager: Sound, NVIDIA High Definition Audio, Enable device.",
                     About.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes) problem = Admin.Do("hdmi-undo-anyway", out code);
                 if (problem != null)
