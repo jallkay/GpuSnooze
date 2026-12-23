@@ -70,7 +70,7 @@ namespace GpuSnooze
                 return Name + ", version " + Version + ". Newer drivers fix bugs and security holes, and can handle power better. Windows Update often doesn't offer them. " +
                     (FromIntel ? "Get it from Intel's own page, not a \"driver download\" site: choose the Windows 11 and 10, 64-bit file."
                                : "Get it from your laptop maker's support page for your exact model, not a \"driver download\" site. Windows sometimes has one too, under optional updates.") +
-                    " Do it while plugged in. Wi-Fi drops out for a minute.";
+                    " Do it while plugged in. Wi-Fi drops out for a minute, and you may need to restart the laptop before the new driver is used.";
             }
         }
     }

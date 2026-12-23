@@ -243,7 +243,7 @@ namespace GpuSnooze
                     else if (refreshTries > 0) SwitchRefresh();
                     Saver.Tick(Up);
                     Updates.Tick(Up, onBattery);
-                    Chrome.Tick(Up);
+                    Chrome.Tick(Up, onBattery);
                     if (Guard.RedoScreens && !Block.Holding) { Guard.RedoScreens = false; Native.RedetectScreens(); }
                     Offer o = offer;
                     offer = null;

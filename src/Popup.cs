@@ -121,6 +121,60 @@ namespace GpuSnooze
         }
     }
 
+    // Asks to restart Chrome, which its Energy Saver needs once.
+    class ChromePopup : Bubble
+    {
+        public ChromePopup(bool turningOn, Func<string> restart) : base("Restart Chrome now?")
+        {
+            body.Put(new TextBlock(Text, Theme.Heading, Theme.Text));
+            body.Put(new TextBlock(turningOn ? "Its power saving needs one restart. After that, Chrome switches it on by itself whenever you unplug, and off when you plug in. Your windows and tabs come back."
+                                             : "This puts Chrome's power saving back as it was. Your windows and tabs come back.", Theme.Body, Theme.Text));
+            body.Put(new TextBlock("Incognito windows don't come back, and a download or a half-filled form would be lost.", Theme.Small, Theme.Muted));
+            Row r = new Row();
+            r.Controls.Add(new FlatButton("Restart Chrome", true, delegate
+            {
+                busy = true;
+                Say("Restarting Chrome...", "It will be back in a few seconds.", false);
+                Thread t = new Thread(delegate()
+                {
+                    string problem;
+                    try { problem = restart(); }
+                    catch (Exception ex) { Log.Write("Couldn't restart Chrome: " + ex); problem = "That didn't work. The details are in the log."; }
+                    try { BeginInvoke(new Action(delegate { Done(turningOn, problem); })); } catch (InvalidOperationException) { } // BladeBattery is closing
+                });
+                t.IsBackground = true;
+                t.Start();
+            }));
+            FlatButton no = new FlatButton("Not now", false, delegate { Close(); });
+            r.Controls.Add(no);
+            CancelButton = no;
+            body.Put(r);
+            Fit();
+        }
+
+        internal void Done(bool turningOn, string problem)
+        {
+            busy = false;
+            left = 15;
+            Say(problem == null ? "Done" : "Not done yet", problem ?? (turningOn ? "Chrome now saves power whenever you're unplugged. It won't need restarting again." : "Chrome's power saving is back as it was."), true);
+        }
+
+        void Say(string title, string text, bool ok)
+        {
+            Clear(title);
+            body.Put(new TextBlock(title, Theme.Heading, Theme.Text));
+            body.Put(new TextBlock(text, Theme.Body, Theme.Text));
+            if (ok)
+            {
+                Row r = new Row();
+                r.Controls.Add(new FlatButton("OK", true, delegate { Close(); }));
+                body.Put(r);
+            }
+            body.PerformLayout();
+            Fit();
+        }
+    }
+
     class Popup : Bubble
     {
         readonly Offer offer;

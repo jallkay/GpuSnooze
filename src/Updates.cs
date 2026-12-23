@@ -127,7 +127,7 @@ namespace GpuSnooze
     }
 
     // Chrome keeps this in "Local State", one line of JSON, and writes the whole file again when it closes. So it can only
-    // be changed while Chrome is closed. The same file holds the key to saved passwords, so only the one value is touched,
+    // be changed while Chrome is closed: either the next time it is, or by restarting it if you say so. The same file holds the key to saved passwords, so only the one value is touched,
     // and the result is checked against the original before it's written.
     class ChromeSaver
     {
@@ -137,6 +137,18 @@ namespace GpuSnooze
         int closed, tries;
         internal string File_ = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Google\Chrome\User Data\Local State");
         internal Func<bool> Running = delegate { Process[] p = Process.GetProcessesByName("chrome"); foreach (Process x in p) x.Dispose(); return p.Length > 0; };
+
+        // Raised when Chrome would have to be restarted and it's a fair moment to ask. Can come from any thread.
+        public Action AskRestart;
+        // tests put their own here
+        internal Func<bool> Fair = FairMoment;
+        internal Func<Dictionary<long, ProcInfo>> Processes = All;
+        internal Func<long, string> PathOf = Native.ProcessPath;
+        internal Action<Dictionary<long, ProcInfo>> Close = Closer.Ask;
+        internal Action<string, string> Open = delegate(string exe, string arguments) { using (Process.Start(new ProcessStartInfo(exe, arguments) { WorkingDirectory = Path.GetDirectoryName(exe) })) { } };
+        internal int Patience = 15000;
+        readonly object gate = new object();
+        double askDue;
 
         public ChromeSaver(Settings settings) { this.settings = settings; }
 
@@ -158,20 +170,131 @@ namespace GpuSnooze
         {
             settings.Set("chrome.saver", state.ToString(Fmt.Inv));
             tries = 0;
-            if (Running()) return "Chrome is open, so this will be done the next time you close it.";
+            if (Running())
+            {
+                if (AskRestart == null || WhyNotRestart() != null) return "Chrome is open, so this will be done the next time you close it.";
+                Asked();
+                AskRestart();
+                return null;
+            }
             return Apply() ? null : "Chrome's settings couldn't be changed. It will be tried again.";
         }
 
-        public void Tick(double up)
+        public void Tick(double up, bool onBattery)
         {
             if (up < due) return;
             due = up + 5;
             if (!Waiting) return;
             closed = Running() ? 0 : closed + 1;
             if (closed == 2 && tries++ < 5) Apply(); // closed for at least five seconds, so it has finished writing
+            // On battery is when it matters, and once a day is enough.
+            if (closed > 0 || !onBattery || up < askDue || AskRestart == null || settings.Text("chrome.asked", "") == Today) return;
+            askDue = up + 60;
+            if (WhyNotRestart() != null || !Fair()) return;
+            Asked();
+            AskRestart();
         }
 
-        bool Apply()
+        static string Today { get { return DateTime.Now.ToString("yyyy-MM-dd", Fmt.Inv); } }
+        void Asked() { settings.Set("chrome.asked", Today); }
+
+        // Turning it on, or putting it back?
+        public bool TurningOn { get { return settings.Text("chrome.saver", "") == Unplugged.ToString(Fmt.Inv); } }
+
+        // ---------- restarting Chrome ----------
+        static Dictionary<long, ProcInfo> All()
+        {
+            Dictionary<long, ProcInfo> all = new ProcSnapshot().Take(), mine = new Dictionary<long, ProcInfo>();
+            if (all != null) foreach (KeyValuePair<long, ProcInfo> kv in all) if (kv.Value.Name.Equals("chrome", StringComparison.OrdinalIgnoreCase)) mine[kv.Key] = kv.Value;
+            return mine;
+        }
+
+        // Someone's there, and Chrome isn't playing, on a call or downloading.
+        static bool FairMoment()
+        {
+            if (!InUse.CanInterrupt()) return false;
+            List<long> sounding = InUse.Sounding();
+            if (sounding == null) return false;
+            Dictionary<long, ProcInfo> chrome = All();
+            foreach (long pid in sounding) if (chrome.ContainsKey(pid)) return false;
+            foreach (string r in InUse.Recording()) if (r.EndsWith("\\chrome.exe", StringComparison.OrdinalIgnoreCase)) return false;
+            string downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+            try { if (Directory.Exists(downloads)) foreach (string f in Directory.GetFiles(downloads, "*.crdownload")) if ((DateTime.UtcNow - File.GetLastWriteTimeUtc(f)).TotalMinutes < 2) return false; }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return true;
+        }
+
+        // Null if Chrome can be closed and opened again with everything back in place.
+        public string WhyNotRestart()
+        {
+            string exe, profile;
+            return Ready(Processes(), out exe, out profile);
+        }
+
+        string Ready(Dictionary<long, ProcInfo> procs, out string exe, out string profile)
+        {
+            const string later = " Close Chrome yourself when it suits you, and it will be done then.";
+            exe = profile = null;
+            int mains = 0;
+            foreach (KeyValuePair<long, ProcInfo> kv in procs) if (!procs.ContainsKey(kv.Value.Parent)) { mains++; exe = PathOf(kv.Key); }
+            if (mains != 1) return "More than one copy of Chrome is open." + later;
+            if (exe == null || !exe.EndsWith("\\Google\\Chrome\\Application\\chrome.exe", StringComparison.OrdinalIgnoreCase)) return "This isn't the usual Chrome." + later;
+            List<string> open = null;
+            try { open = OpenProfiles(File.ReadAllText(File_, new UTF8Encoding(false, true))); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            catch (ArgumentException) { }
+            catch (FormatException) { }
+            // Chrome only brings back the tabs of the first profile it opens (tested), so with two open one would lose out.
+            if (open == null || open.Count != 1) return "You have more than one Chrome profile open, and only one would get its tabs back." + later;
+            profile = open[0];
+            return null;
+        }
+
+        // Closes Chrome as Windows does when you sign out, so that it remembers everything; makes the change; opens it again.
+        // Asking each window to close instead would leave it remembering only the last one. Takes a few seconds, so not on the
+        // window's thread. Null, or what to tell the user.
+        public string Restart()
+        {
+            string exe, profile;
+            Dictionary<long, ProcInfo> procs = Processes();
+            if (procs.Count == 0) return !Waiting || Apply() ? null : "Chrome's settings couldn't be changed. It will be tried again.";
+            string why = Ready(procs, out exe, out profile);
+            if (why != null) return why;
+            Close(procs);
+            for (int waited = 0; Running(); waited += 100)
+            {
+                if (waited >= Patience) { Log.Write("Chrome was asked to close, and didn't."); return "Chrome didn't close, so nothing has changed. It will be done the next time you close it."; }
+                System.Threading.Thread.Sleep(100);
+            }
+            System.Threading.Thread.Sleep(Math.Min(500, Patience)); // its last writes
+            bool ok = !Waiting || Apply();
+            try { Open(exe, "--profile-directory=\"" + profile + "\" --restore-last-session"); }
+            catch (Exception ex) { Log.Write("Couldn't open Chrome again: " + ex.Message); return "Chrome couldn't be opened again. Open it yourself, then press Ctrl+Shift+T to bring your tabs back."; }
+            Log.Write("Restarted Chrome, as you chose.");
+            return ok ? null : "Chrome is back, but its setting couldn't be changed. It will be tried the next time you close it.";
+        }
+
+        // The folders of the profiles with a window open. Null if there's one whose name can't be passed on safely.
+        internal static List<string> OpenProfiles(string s)
+        {
+            int a, b;
+            List<string> l = new List<string>();
+            if (!Member(s, Whole(s), "profile", out a, out b) || s[a] != '{' || !Member(s, a, "last_active_profiles", out a, out b) || s[a] != '[') return l;
+            foreach (string p in s.Substring(a + 1, b - a - 2).Split(','))
+            {
+                string n = p.Trim();
+                if (n.Length == 0) continue;
+                if (!Regex.IsMatch(n, "^\"[A-Za-z0-9][A-Za-z0-9 ._-]*\"$")) return null;
+                l.Add(n.Trim('"'));
+            }
+            return l;
+        }
+
+        bool Apply() { lock (gate) return !Waiting || ApplyNow(); } // the engine and the pop-up could both try
+
+        bool ApplyNow()
         {
             int want;
             if (!int.TryParse(settings.Text("chrome.saver", ""), out want)) { settings.Set("chrome.saver", ""); return false; }

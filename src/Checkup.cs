@@ -157,7 +157,18 @@ namespace GpuSnooze
             if (!c.Installed) return;
             Change done = GpuSnooze.Undo.Find("chrome", "Energy Saver");
             int? state = c.State();
-            if (c.Waiting) { list.Add(Make("chrome", Level.Note, "Chrome's Energy Saver changes when Chrome next closes", "Chrome overwrites its settings as it closes, so they can only be changed after that.", null)); return; }
+            if (c.Waiting)
+            {
+                Finding w = Make("chrome", Level.Note, "Chrome needs to restart once", "Chrome overwrites its settings as it closes, so its Energy Saver can only be changed while it's closed. That happens by itself the next time you close Chrome. After that it needs no more restarts: Chrome switches Energy Saver on and off itself as you unplug and plug in.", null);
+                if (c.WhyNotRestart() == null)
+                {
+                    w.ActionText = "Restart Chrome now";
+                    w.Confirm = "Your windows and tabs come back.\n\nIncognito windows don't, and a download or a half-filled form would be lost.";
+                    w.Action = c.Restart;
+                }
+                list.Add(w);
+                return;
+            }
             if (state == null) return;
             if (state >= ChromeSaver.Unplugged)
             {

@@ -88,7 +88,7 @@ namespace GpuSnooze
             return Windows(new HashSet<long>(running().Keys)).Count > 0 ? Outcome.Asking : Outcome.StillRunning;
         }
 
-        static void Ask(Dictionary<long, ProcInfo> procs)
+        internal static void Ask(Dictionary<long, ProcInfo> procs)
         {
             // Only the app's main process, or processes. Helpers with no windows can't be asked, and Windows then refuses
             // the lot; they finish by themselves once the main one has.

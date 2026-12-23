@@ -23,8 +23,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("BladeBattery")]
 [assembly: AssemblyCompany("BladeBattery contributors")]
 [assembly: AssemblyCopyright("MIT licence")]
-[assembly: AssemblyVersion("0.14.0.0")]
-[assembly: AssemblyFileVersion("0.14.0.0")]
+[assembly: AssemblyVersion("0.15.0.0")]
+[assembly: AssemblyFileVersion("0.15.0.0")]
 [assembly: AssemblyInformationalVersion(GpuSnooze.About.Version)]
 [assembly: ComVisible(false)]
 
@@ -243,6 +243,7 @@ namespace GpuSnooze
         MainForm window;
         Popup popup;
         GpuPopup gpuPopup;
+        ChromePopup chromePopup;
         string noticePage = "now";
         bool wasBattery;
 
@@ -295,6 +296,7 @@ namespace GpuSnooze
             ears = new Ears(monitor.Push, monitor.OnSuspend, delegate { monitor.OnResume(); if (lights != null) lights.Apply(false); });
             ears.Screen = monitor.OnScreen;
             monitor.Guard.Ask = delegate(GpuUser u) { Later(delegate { AskGpu(u); }); };
+            monitor.Chrome.AskRestart = delegate { Later(AskChrome); };
             if (lights != null) monitor.SettingsEdited = delegate
             {
                 Later(delegate
@@ -322,6 +324,15 @@ namespace GpuSnooze
         void Later(Action a)
         {
             try { ui.BeginInvoke(a); } catch (InvalidOperationException) { } // closing
+        }
+
+        void AskChrome()
+        {
+            if (chromePopup != null && !chromePopup.IsDisposed) return;
+            if (window == null || window.IsDisposed) Theme.Load();
+            chromePopup = new ChromePopup(monitor.Chrome.TurningOn, monitor.Chrome.Restart);
+            chromePopup.FormClosed += delegate { chromePopup = null; };
+            chromePopup.Show();
         }
 
         void AskGpu(GpuUser app)
@@ -392,6 +403,7 @@ namespace GpuSnooze
             timer.Stop();
             if (popup != null && !popup.IsDisposed) popup.Close();
             if (gpuPopup != null && !gpuPopup.IsDisposed) gpuPopup.Close();
+            if (chromePopup != null && !chromePopup.IsDisposed) chromePopup.Close();
             if (window != null && !window.IsDisposed) window.Close();
             icon.Visible = false;
             ExitThread();
