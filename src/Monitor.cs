@@ -163,7 +163,7 @@ namespace GpuSnooze
 
         // the minute being collected
         Minute minute;
-        double minuteWattSeconds, minuteWattTime;
+        double minuteWattSeconds, minuteWattTime, minuteSeen;
 
         class Before { public DateTime T; public bool Battery; public int Pct; public double Wh; }
         Before sleep;
@@ -668,6 +668,7 @@ namespace GpuSnooze
             if (minute != null && ((now - minute.T).TotalSeconds >= 60 || minute.Battery != onBattery || (now - minute.T).TotalSeconds < 0)) CloseMinute(now);
             OpenMinute(now);
             minute.Pct = pct;
+            minuteSeen += dt;
             if (awake) minute.AwakeSeconds = Math.Min(60, minute.AwakeSeconds + dt);
             if (!double.IsNaN(status.Watts)) { minuteWattSeconds += status.Watts * dt; minuteWattTime += dt; } // looks aren't evenly spaced
         }
@@ -678,7 +679,7 @@ namespace GpuSnooze
             minute = new Minute();
             minute.T = now;
             minute.Battery = onBattery;
-            minuteWattSeconds = minuteWattTime = 0;
+            minuteWattSeconds = minuteWattTime = minuteSeen = 0;
         }
 
         void CloseMinute(DateTime now)
@@ -686,7 +687,8 @@ namespace GpuSnooze
             Minute m = minute;
             minute = null;
             if (m == null || (now - m.T).TotalSeconds < 20) return; // too short to mean anything
-            m.Watts = OpenWatts;
+            // Asleep for most of it: a few seconds of getting ready to sleep aren't a minute's draw. Its wakes still count.
+            m.Watts = minuteSeen < 20 ? double.NaN : OpenWatts;
             m.Screen = PowerPlan.ScreenBrightness(m.Battery);
             m.Saver = Saver.On;
             Apps.MinuteDone(m.Watts, m.Battery, gpu.InstanceId == null || (m.AwakeSeconds == 0 && (minutes.Count == 0 || minutes[minutes.Count - 1].AwakeSeconds == 0)));
@@ -740,8 +742,21 @@ namespace GpuSnooze
                     wakes.Add(w);
                 }
                 analyst.Load(Csv.Read(Paths.Signals, 20000), DateTime.Now);
-                List<string[]> sleeps = Csv.Read(Paths.Sleeps, 1);
-                if (sleeps.Count > 0 && sleeps[0].Length >= 8) sleepText = SleepSentence(sleeps[0]);
+                List<string[]> sleeps = Csv.Read(Paths.Sleeps, 100);
+                BlankAsleep(minutes, sleeps);
+                if (sleeps.Count > 0 && sleeps[sleeps.Count - 1].Length >= 8) sleepText = SleepSentence(sleeps[sleeps.Count - 1]);
+            }
+        }
+
+        // Up to 0.15.0, the last few seconds before a sleep were logged as a whole minute. Leaves out what they said was drawn.
+        internal static void BlankAsleep(List<Minute> minutes, List<string[]> sleeps)
+        {
+            foreach (string[] f in sleeps)
+            {
+                DateTime from, to;
+                if (f.Length < 2 || !Fmt.Time(f[0], out from) || !Fmt.Time(f[1], out to)) continue;
+                from = from.AddSeconds(-2); to = to.AddSeconds(-2); // the look and the news of the sleep can be a moment apart
+                foreach (Minute m in minutes) if (m.T >= from && m.T < to) m.Watts = double.NaN;
             }
         }
 

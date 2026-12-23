@@ -539,6 +539,38 @@ namespace GpuSnooze
             Same(T0, v.SinceUnplugged.From, "sleeping doesn't start a new run");
         }
 
+        static void Test_going_to_sleep_is_not_a_minute()
+        {
+            Bench b = new Bench();
+            b.Go(121);                                  // two whole minutes, and the first look of a third
+            b.Watts = 35; b.Awake = true; b.Go(2);      // getting ready to sleep, which wakes the GPU
+            b.Awake = false;
+            b.Now = b.Now.AddMinutes(10);
+            b.Watts = 13; b.Go(70);
+            List<string[]> rows = Csv.Read(Paths.History, 4);
+            Same(4, rows.Count, "minutes logged");
+            Same("9.0", rows[1][3], "an ordinary minute before");
+            Same(Fmt.Stamp(T0.AddSeconds(120)), rows[2][0], "the one it fell asleep in");
+            Same("", rows[2][3], "says nothing about watts");
+            Same("1", rows[2][5], "but its wake still counts");
+            Same("13.0", rows[3][3], "a real minute after waking");
+        }
+
+        static void Test_old_sleep_spikes_are_left_out()
+        {
+            List<Minute> m = new List<Minute>();
+            m.Add(MinuteAt(T0, 50, 7));
+            m.Add(MinuteAt(T0.AddSeconds(74), 50, 35));             // a second before the news of the sleep
+            m.Add(MinuteAt(T0.AddHours(3), 49, 44));                // up for a moment, to hibernate
+            m.Add(MinuteAt(T0.AddHours(8).AddSeconds(-1), 48, 30)); // waking up is real
+            m.Add(MinuteAt(T0.AddHours(8).AddMinutes(1), 48, 12));
+            List<string[]> sleeps = new List<string[]>();
+            sleeps.Add(new string[] { "rubbish" });
+            sleeps.Add(new string[] { Fmt.Stamp(T0.AddSeconds(75)), Fmt.Stamp(T0.AddHours(8)), "479", "1", "50", "48", "1.0", "0.1" });
+            Monitor.BlankAsleep(m, sleeps);
+            Same("7,NaN,NaN,30,12", string.Join(",", m.ConvertAll<string>(delegate(Minute x) { return x.Watts.ToString(Fmt.Inv); }).ToArray()), "watts");
+        }
+
         static Minute MinuteAt(DateTime t, int pct, double watts)
         {
             Minute m = new Minute();

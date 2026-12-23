@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.15.0 (not released yet)
+## 0.15.1 (not released yet)
 
 **GpuSnooze is now called BladeBattery.** Its settings, history and folders stay where they were.
 
@@ -21,6 +21,8 @@
 - They say roughly what closing would save, worked out from your own laptop's battery once there's enough to go on.
 - Nothing closes unless you say so, and nothing is ever forced: an app that asks about saving, or won't close, is left alone.
 - Apps playing sound, or using the camera or microphone, count as being used. Security, VPN, syncing, password, remote desktop and laptop makers' apps are never offered for closing.
+
+**Going to sleep no longer looks like a minute of heavy use.** The last few seconds before a sleep were logged as a whole minute, which put a false peak in the averages. Ones already logged are left out too.
 
 ## 0.9.1
 
