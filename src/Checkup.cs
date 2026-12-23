@@ -144,7 +144,7 @@ namespace GpuSnooze
                 if (!w.IsOld(now)) continue;
                 WifiDriver card = w;
                 Finding f = Make("wifi", Level.Note, w.Title, w.Detail,
-                    "On the test laptop, Wi-Fi was 1 to 2 W of a 5 W idle, the biggest part after the screen and processor. What a newer driver saves hasn't been measured yet.");
+                    "Measured: on the test laptop, turning Wi-Fi off saved 1 to 2 W out of about 6 W at idle. What a newer driver saves hasn't been measured yet.");
                 f.ActionText = w.FromIntel ? "Open Intel's download page" : "Open Windows' optional updates";
                 f.Action = delegate { return Open(card.FromIntel ? WifiDriver.IntelPage : "ms-settings:windowsupdate-optionalupdates"); };
                 list.Add(f);
