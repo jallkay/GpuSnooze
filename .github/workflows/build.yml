@@ -22,6 +22,8 @@ jobs:
           ./build.ps1
           bin\tests.exe --plans
           if ($LASTEXITCODE -ne 0) { throw 'The power plan tests failed.' }
+          bin\tests.exe --closing
+          if ($LASTEXITCODE -ne 0) { throw 'The tests of closing apps failed.' }
       - name: Checksum
         shell: powershell
         run: |

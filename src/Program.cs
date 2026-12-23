@@ -23,8 +23,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("GpuSnooze")]
 [assembly: AssemblyCompany("GpuSnooze contributors")]
 [assembly: AssemblyCopyright("MIT licence")]
-[assembly: AssemblyVersion("0.9.1.0")]
-[assembly: AssemblyFileVersion("0.9.1.0")]
+[assembly: AssemblyVersion("0.10.0.0")]
+[assembly: AssemblyFileVersion("0.10.0.0")]
 [assembly: AssemblyInformationalVersion(GpuSnooze.About.Version)]
 [assembly: ComVisible(false)]
 
@@ -238,6 +238,7 @@ namespace GpuSnooze
         readonly Control ui = new Control();   // for getting back onto this thread
         readonly RegisteredWaitHandle showWait, exitWait;
         MainForm window;
+        Popup popup;
         string noticePage = "now";
         bool wasBattery;
 
@@ -248,6 +249,7 @@ namespace GpuSnooze
             settings = new Settings(Paths.Settings);
             monitor = new Monitor(settings);
             monitor.Notify = delegate(string title, string text, string page) { Later(delegate { noticePage = page; icon.ShowBalloonTip(10000, title, text.Length > 250 ? text.Substring(0, 250) : text, ToolTipIcon.Info); }); };
+            monitor.Ask = delegate(Offer o) { Later(delegate { ShowPopup(o); }); };
             razer = KeyLights.RazerModel();
             ushort id = razer == null ? (ushort)0 : KeyLights.Detect();
             if (id != 0) lights = new KeyLights(settings, id);
@@ -300,6 +302,23 @@ namespace GpuSnooze
             try { ui.BeginInvoke(a); } catch (InvalidOperationException) { } // closing
         }
 
+        void ShowPopup(Offer offer)
+        {
+            if (popup != null && !popup.IsDisposed) return;
+            if (window == null || window.IsDisposed) Theme.Load();
+            popup = new Popup(offer);
+            popup.CloseApp = delegate(string key)
+            {
+                string label = key;
+                foreach (OfferedApp a in offer.Apps) if (a.Key == key) label = a.Label;
+                return monitor.CloseApp(key, label);
+            };
+            popup.Quiet = monitor.Quieten;
+            popup.Never = monitor.NeverAsk;
+            popup.FormClosed += delegate { popup = null; };
+            popup.Show();
+        }
+
         void UpdateIcon()
         {
             Glance v = monitor.Latest;
@@ -340,6 +359,7 @@ namespace GpuSnooze
         void Quit()
         {
             timer.Stop();
+            if (popup != null && !popup.IsDisposed) popup.Close();
             if (window != null && !window.IsDisposed) window.Close();
             icon.Visible = false;
             ExitThread();

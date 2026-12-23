@@ -634,6 +634,14 @@ namespace GpuSnooze
             c.Put(new Option("Tell me when it finds what's waking the GPU", "Once for each cause.", settings.On("notify.culprit", true), delegate(bool on) { settings.Set("notify.culprit", on); }));
             c.Put(new Option("Tell me when the GPU stays awake on battery", "After a minute awake, with the apps using it.", settings.On("notify.stuck", true), delegate(bool on) { settings.Set("notify.stuck", on); }));
             c.Put(new Option("Tell me if sleep used a lot of battery", "After an hour or more asleep, if it lost 5% or more.", settings.On("notify.sleep", true), delegate(bool on) { settings.Set("notify.sleep", on); }));
+            c.Put(new Option("Tell me when an app uses a lot of power in the background", "On battery, after 10 minutes of hard work while you're using something else.", settings.On("notify.busy", true), delegate(bool on) { settings.Set("notify.busy", on); }));
+            c.Put(new Option("Offer to close apps I'm not using", "On battery, once they've gone unused for an hour. Nothing closes unless you say so.", settings.On("notify.unused", true), delegate(bool on) { settings.Set("notify.unused", on); }));
+            string never = settings.Text("apps.never", "").Trim('|');
+            if (never.Length > 0)
+            {
+                c.Put(Quiet("Never asks about: " + never.Replace("|", ", ") + "."));
+                c.Put(Buttons(new FlatButton("Ask about them again", false, delegate { settings.Set("apps.never", ""); Go("settings"); })));
+            }
             p.Put(c);
 
             Card m = new Card();

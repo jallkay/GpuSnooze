@@ -114,6 +114,48 @@ namespace GpuSnooze
             while (DateTime.Now < end) { Application.DoEvents(); System.Threading.Thread.Sleep(15); }
         }
 
+        internal static OfferedApp App(string label, double cores, double watts, double hours, bool keep)
+        {
+            OfferedApp a = new OfferedApp();
+            a.Label = label; a.Key = label.ToLowerInvariant(); a.Cores = cores; a.Watts = watts; a.UnusedFor = hours * 3600; a.Protected = keep;
+            return a;
+        }
+
+        static void Popups(string dir, bool dark)
+        {
+            Theme.Apply(dark);
+            Offer busy = new Offer(), kept = new Offer(), unused = new Offer(), one = new Offer();
+            foreach (Offer o in new Offer[] { busy, kept, unused, one }) { o.DrawNow = 8.8; o.RemainWh = 41.5; }
+            busy.Busy = busy.MoreThanUsual = kept.Busy = true;
+            busy.Apps.Add(App("Microsoft Edge", 0.26, 0.5, 2, false));
+            kept.Apps.Add(App("iCloud for Windows", 0.31, double.NaN, 5, true));
+            unused.Apps.Add(App("Logi Options+", 0.06, 0.12, 3, false));
+            unused.Apps.Add(App("Zoom", 0.043, 0.09, 1.4, false));
+            unused.Apps.Add(App("ChatGPT Classic", 0.035, 0.07, 20, false));
+            unused.Apps.Add(App("WhatsApp", 0.02, 0.04, 2, false));
+            one.Apps.Add(App("Spotify", 0.12, 0.24, 1.2, false));
+            Dictionary<string, Outcome> r = new Dictionary<string, Outcome>();
+            r["zoom"] = r["whatsapp"] = Outcome.Closed; r["logi options+"] = Outcome.StillRunning; r["chatgpt classic"] = Outcome.Asking;
+            string end = dark ? "-dark.png" : ".png";
+            foreach (KeyValuePair<string, Offer> kv in new Dictionary<string, Offer> { { "popup-busy", busy }, { "popup-kept", kept }, { "popup-unused", unused }, { "popup-one", one } })
+                using (Popup p = new Popup(kv.Value)) Snap(p, Path.Combine(dir, kv.Key + end), null);
+            using (Popup p = new Popup(unused)) Snap(p, Path.Combine(dir, "popup-done" + end), delegate { p.Done(r); });
+        }
+
+        static void Snap(Popup p, string path, Action after)
+        {
+            p.Location = new Point(-6000, 0);
+            p.Show();
+            if (after != null) { after(); p.Location = new Point(-6000, 0); }
+            Settle(200);
+            using (Bitmap b = new Bitmap(p.Width, p.Height))
+            {
+                p.DrawToBitmap(b, new Rectangle(0, 0, b.Width, b.Height)); // each control draws itself, so nothing is missed off screen
+                b.Save(path, ImageFormat.Png);
+            }
+            Console.WriteLine(path);
+        }
+
         public static int Make(string dir)
         {
             string data = Path.Combine(Path.GetTempPath(), "GpuSnooze-pictures-" + Guid.NewGuid().ToString("N").Substring(0, 8));
@@ -125,6 +167,7 @@ namespace GpuSnooze
             {
                 Settings s = new Settings(Paths.Settings);
                 View v = Example();
+                foreach (bool dark in new bool[] { false, true }) Popups(dir, dark);
                 foreach (bool dark in new bool[] { false, true })
                     using (MainForm f = new MainForm(s, new ExampleMonitor(s, v), null, "Razer Blade 16"))
                     {

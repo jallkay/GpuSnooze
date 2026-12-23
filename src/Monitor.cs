@@ -117,10 +117,19 @@ namespace GpuSnooze
         readonly AutoResetEvent hurry = new AutoResetEvent(false);
         readonly DateTime started = DateTime.Now;
         public readonly Saver Saver;
+        internal readonly AppWatch Apps;
+        readonly ProcSnapshot closing = new ProcSnapshot(); // for the pop-up's thread
         Thread thread;
 
         // Raised on the engine's thread: title, text, page to open.
         public Action<string, string, string> Notify;
+        // Some apps are worth asking about. Raised on the engine's thread.
+        public Action<Offer> Ask;
+        // tests put their own here
+        internal Func<bool> CanInterrupt = InUse.CanInterrupt;
+        internal Func<List<long>> Sounding = InUse.Sounding;
+        internal Func<List<string>> Recording = InUse.Recording;
+        Offer offer;
         // settings.ini was edited by hand. Raised on the engine's thread.
         public Action SettingsEdited;
 
@@ -160,6 +169,7 @@ namespace GpuSnooze
         {
             this.settings = settings;
             Saver = new Saver(settings);
+            Apps = new AppWatch(settings);
             analyst.Finished = OnWakeFinished;
             analyst.Started = delegate(Wake w) { OpenMinute(w.Start); minute.Wakes++; };
         }
@@ -224,6 +234,9 @@ namespace GpuSnooze
                     if (powerDue) { powerDue = false; ApplyPower(); }
                     else if (refreshTries > 0) SwitchRefresh();
                     Saver.Tick(Up);
+                    Offer o = offer;
+                    offer = null;
+                    if (o != null) Consider(o);
                 }
                 catch (Exception ex) { if (errors++ < 20) Log.Write("Monitor error: " + ex); }
                 if (Wait(handles)) return;
@@ -327,6 +340,8 @@ namespace GpuSnooze
             if (r.Holders != null) ReadHolders(r.Holders, snap ?? lastProcs);
             analyst.Tick(now, awake, onBattery, status.Watts, signals, delegate(Wake w) { Details(w, prev, snap); }, r.AsleepAt);
             if (snap != null) lastProcs = snap;
+            Apps.Front(frontPid, lastProcs);
+            if (snap != null) Apps.Add(up, snap, onBattery);
 
             if (awake && power != GpuPower.Awake) awakeSince = now;
             if ((awake && power != GpuPower.Awake) || changed) { stuckFrom = up; toldStuck = false; }
@@ -351,6 +366,7 @@ namespace GpuSnooze
             v.Recent = LastQuarterHour(minutes, OpenSoFar(minute, OpenWatts, now), now);
             g.HoursLeft = v.HoursLeft;
             Latest = g;
+            offer = snap != null && Ask != null ? Apps.Decide(now, v.Recent.AvgWatts, status.RemainWh) : null;
         }
 
         double OpenWatts { get { return minuteWattTime > 0 ? minuteWattSeconds / minuteWattTime : double.NaN; } }
@@ -498,6 +514,84 @@ namespace GpuSnooze
             TellSuspects();
         }
 
+        // ---------- apps you could close ----------
+        // The last checks before a pop-up. Not under the lock, because Windows can be slow to answer them.
+        internal void Consider(Offer o)
+        {
+            List<long> sounding = CanInterrupt() ? Sounding() : null;
+            lock (gate)
+            {
+                if (sounding == null) { Apps.Later(); return; }
+                List<string> recording = Recording();
+                for (int i = o.Apps.Count - 1; i >= 0; i--)
+                    if (Occupied(o.Apps[i].Key, sounding, recording)) { Apps.InUse(o.Apps[i].Key); o.Apps.RemoveAt(i); }
+                double cores = 0;
+                foreach (OfferedApp a in o.Apps) cores += a.Cores;
+                if (o.Apps.Count == 0 || cores < 0.1) return;
+                Apps.Asked();
+            }
+            List<string> names = new List<string>();
+            foreach (OfferedApp a in o.Apps) names.Add(a.Label + " " + Math.Round(a.Cores * 100) + "%");
+            Log.Write("Asked about " + (o.Busy ? "an app busy in the background: " : "unused apps: ") + string.Join(", ", names.ToArray()) + ".");
+            Ask(o);
+        }
+
+        // Playing sound, or with the camera or microphone open.
+        bool Occupied(string key, List<long> sounding, List<string> recording)
+        {
+            if (lastProcs == null) return true;
+            foreach (KeyValuePair<long, ProcInfo> kv in lastProcs)
+            {
+                AppInfo a = Apps.Who(kv.Key, lastProcs);
+                if (a == null || a.Key != key) continue;
+                if (sounding.Contains(kv.Key)) return true;
+                if (recording.Count == 0) continue;
+                string path = Native.ProcessPath(kv.Key);
+                foreach (string r in recording) if (path != null && SameProgram(path, r)) return true;
+            }
+            return false;
+        }
+
+        // Windows lists desktop programs by path, and store apps by package: Name_code, installed in ...\Name_version_...
+        internal static bool SameProgram(string path, string recorded)
+        {
+            if (recorded.IndexOf('\\') >= 0) return path.Equals(recorded, StringComparison.OrdinalIgnoreCase);
+            int cut = recorded.LastIndexOf('_');
+            return cut > 0 && path.IndexOf("\\WindowsApps\\" + recorded.Substring(0, cut) + "_", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        // Everything an app is running at this moment. Called from the pop-up's thread.
+        public Dictionary<long, ProcInfo> ProcessesOf(string key)
+        {
+            Dictionary<long, ProcInfo> mine = new Dictionary<long, ProcInfo>();
+            lock (gate)
+            {
+                Dictionary<long, ProcInfo> all = closing.Take();
+                if (all == null) return mine;
+                foreach (long pid in all.Keys) { AppInfo a = Apps.Who(pid, all); if (a != null && a.Key == key) mine[pid] = all[pid]; }
+            }
+            return mine;
+        }
+
+        public Outcome CloseApp(string key, string label)
+        {
+            Outcome r = Closer.Close(delegate { return ProcessesOf(key); }, 8000);
+            Log.Write("Asked " + label + " to close, as you chose: " + (r == Outcome.Closed ? "closed." : r == Outcome.Asking ? "it still has a window open." : "it's still running."));
+            return r;
+        }
+
+        public void Quieten(List<string> keys, double hours)
+        {
+            lock (gate) { Apps.Quieten(keys, DateTime.Now.AddHours(hours)); SaveSignals(); }
+        }
+
+        public void NeverAsk(List<string> keys)
+        {
+            string now = settings.Text("apps.never", "");
+            foreach (string k in keys) if (("|" + now + "|").IndexOf("|" + k + "|", StringComparison.OrdinalIgnoreCase) < 0) now = (now + "|" + k).Trim('|');
+            settings.Set("apps.never", now);
+        }
+
         // ---------- notices: only things you can act on ----------
         void TellStuck(DateTime now)
         {
@@ -579,6 +673,7 @@ namespace GpuSnooze
             m.Watts = OpenWatts;
             m.Screen = PowerPlan.ScreenBrightness(m.Battery);
             m.Saver = Saver.On;
+            Apps.MinuteDone(m.Watts, m.Battery, gpu.InstanceId == null || (m.AwakeSeconds == 0 && (minutes.Count == 0 || minutes[minutes.Count - 1].AwakeSeconds == 0)));
             minutes.Add(m);
             if (minutes.Count > 25000) minutes.RemoveRange(0, 5000);
             Csv.Append(Paths.History, HistoryHeader, Csv.Join(Fmt.Stamp(m.T), m.Battery ? "1" : "0", m.Pct.ToString(Fmt.Inv), Fmt.N(m.Watts, "0.0"), Fmt.N(m.AwakeSeconds, "0"),
@@ -592,14 +687,16 @@ namespace GpuSnooze
                 List<string> lines = analyst.Save();
                 lines.Insert(0, WakeAnalyst.SignalsHeader);
                 Files.Replace(Paths.Signals, lines);
+                Files.Replace(Paths.Apps, Apps.Save());
             }
-            catch (Exception ex) { Log.Write("Couldn't save signals.csv: " + ex.Message); }
+            catch (Exception ex) { Log.Write("Couldn't save signals.csv or apps.csv: " + ex.Message); }
         }
 
         void LoadHistory()
         {
             lock (gate)
             {
+                Apps.Load(Csv.Read(Paths.Apps, 5000));
                 foreach (string[] f in Csv.Read(Paths.History, 20000))
                 {
                     Minute m = new Minute();

@@ -13,6 +13,7 @@ namespace GpuSnooze
         public long Cpu;      // user + kernel, 100 ns units
         public long Parent;   // the id of the process that started it
         public long Created;  // FILETIME: tells a reused process id from the same process
+        public int Session = -1; // 0 for Windows services, then one for each user signed in
     }
 
     // Process snapshots through NtQuerySystemInformation, reusing one buffer. With 330 programs running, one takes 5 to
@@ -87,6 +88,7 @@ namespace GpuSnooze
                     ProcInfo pi = new ProcInfo();
                     pi.Created = Marshal.ReadInt64(p, 0x20);
                     pi.Parent = Marshal.ReadIntPtr(p, 0x58).ToInt64();
+                    pi.Session = Marshal.ReadInt32(p, 0x64);
                     pi.Cpu = Marshal.ReadInt64(p, 0x28) + Marshal.ReadInt64(p, 0x30);
                     ProcInfo old;
                     if (last.TryGetValue(pid, out old) && old.Created == pi.Created) pi.Name = old.Name; // saves re-reading the name

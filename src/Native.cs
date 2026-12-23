@@ -381,6 +381,15 @@ namespace GpuSnooze
             finally { CloseHandle(h); }
         }
 
+        // False for a program running as administrator or as someone else, which this one isn't allowed to close.
+        public static bool MayClose(long pid)
+        {
+            IntPtr h = OpenProcess(1, false, (int)pid); // PROCESS_TERMINATE, only to see whether it's allowed
+            if (h == IntPtr.Zero) return false;
+            CloseHandle(h);
+            return true;
+        }
+
         // Running services by process id: short names, and display names. Needs no admin rights.
         public static Dictionary<long, List<string[]>> ServicesByPid()
         {

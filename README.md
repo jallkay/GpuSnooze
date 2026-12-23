@@ -34,6 +34,7 @@ You need Windows 10 or 11 (64-bit) and a laptop with an NVIDIA GPU plus Intel or
   - a high refresh rate on battery
   - a worn battery
 - **Battery saver.** Turns CPU boost off, dims the screen and shortens the sleep timers, on battery only.
+- **Points out apps that cost you battery.** A small pop-up when one works hard in the background, or when several have gone unused for an hour, with a button to close them politely.
 - **Keyboard lights** on the Razer Blade 14 (2021), so you can do without Synapse. Off unless you turn it on.
 
 ![What wakes it: Zoom started 6 times and the GPU woke every time](docs/images/wakes.png)

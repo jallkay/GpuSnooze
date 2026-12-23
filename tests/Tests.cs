@@ -11,7 +11,7 @@ using Microsoft.Win32;
 
 namespace GpuSnooze
 {
-    static class Tests
+    static partial class Tests
     {
         static int checks, failures;
         static string test = "";
@@ -30,6 +30,12 @@ namespace GpuSnooze
         static int Main(string[] args)
         {
             if (args.Length == 2 && args[0] == "--pictures") return Pictures.Make(args[1]);
+            if (args.Length == 1 && args[0] == "--closing")
+            {
+                ClosingForReal();
+                Console.WriteLine(checks + " checks, " + failures + " failed.");
+                return failures == 0 ? 0 : 1;
+            }
             if (args.Length == 1 && args[0] == "--admin-install") // part of install-test.ps1
             {
                 if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") { Console.WriteLine("Only on GitHub Actions."); return 1; }

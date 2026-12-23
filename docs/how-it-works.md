@@ -37,6 +37,16 @@ Counts are kept for 7 days. Things that happen while the GPU is already awake ar
 
 Power comes from the battery's own gauge, so it only works on battery. For each wake GpuSnooze adds up the draw above the level just before it. The gauge is slow: a 2-second wake shows up as about 12 seconds of higher draw, but the total comes out right.
 
+## The pop-ups about apps
+
+Every ten seconds GpuSnooze adds up the processor time of each app, all its processes together, and notes which app is in front. It asks only on battery, only when someone's at the laptop, never over a full-screen window, and at most once an hour.
+
+The watts come from your own laptop. For each minute on battery with the GPU asleep it compares the processor's work with the battery's draw. After 45 minutes of that it can say what a busy core costs. Until then it gives a share of a core instead.
+
+If you choose *Close*, the app's windows are asked to close, as if you'd pressed the X, so it can still ask about saving. If it then only carries on out of sight, Windows' Restart Manager asks it to finish, as installers do. Nothing is ever forced.
+
+What it has learnt is in `apps.csv` in the data folder: app names, how busy each usually is in the background, and until when to leave it alone.
+
 ## The battery saver
 
 It copies your current power plan, changes only the copy's battery values, and switches Windows to it. Turning it off switches back and deletes the copy. If you, or your laptop maker's software, choose another plan, GpuSnooze takes that as "off" and doesn't fight it. Power settings you change in Windows while the saver is on are carried over to your own plan.
@@ -70,6 +80,7 @@ Everything is plain text in `%LOCALAPPDATA%\GpuSnooze`.
 | `settings.ini` | your settings |
 | `wakes.csv` | every wake: when, how long, its cost, what came before, what was using the GPU |
 | `signals.csv` | the counts behind the verdicts |
+| `apps.csv` | how busy each app usually is in the background, and what a busy core costs |
 | `history.csv` | one line a minute: battery, watts, seconds awake |
 | `sleeps.csv` | battery used while asleep |
 | `battery-health.csv` | battery wear, once a week |

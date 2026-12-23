@@ -29,6 +29,8 @@ if (-not $NoTests) {
     $tests = Get-ChildItem (Join-Path $root 'tests') -Filter *.cs | ForEach-Object { $_.FullName }
     & $csc $common /target:exe /main:GpuSnooze.Tests "/win32manifest:$root\assets\app.manifest" "/out:$out\tests.exe" ($src + $tests)
     if ($LASTEXITCODE -ne 0) { throw "The tests didn't build." }
+    & $csc $common /target:winexe "/out:$out\standin.exe" "$root\tests\standin\StandIn.cs"
+    if ($LASTEXITCODE -ne 0) { throw "The stand-in app for the tests didn't build." }
     & (Join-Path $out 'tests.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Some tests failed.' }
 }

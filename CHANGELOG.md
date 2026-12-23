@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.10.0 (not released yet)
+
+Two small pop-ups about apps, on battery only and at most once an hour. Both can be turned off in Settings.
+
+- **"Edge is using a lot of power"**: when an app you're not using has worked hard in the background for ten minutes.
+- **"You haven't used these 4 apps for a while"**: apps still running that you haven't used for an hour, if together they cost enough to matter.
+- They say roughly what closing would save, worked out from your own laptop's battery once there's enough to go on.
+- Nothing closes unless you say so, and nothing is ever forced: an app that asks about saving, or won't close, is left alone.
+- Apps playing sound, or using the camera or microphone, count as being used. Security, VPN, syncing, password, remote desktop and laptop makers' apps are never offered for closing.
+
 ## 0.9.1
 
 Fixes the battery saver's screen brightness. Windows keeps the brightness as it is when you plug in or unplug, and 0.9.0 didn't allow for that.
