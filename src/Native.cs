@@ -331,6 +331,12 @@ namespace GpuSnooze
         [DllImport("user32.dll")]
         public static extern bool UnregisterSuspendResumeNotification(IntPtr handle);
 
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern IntPtr RegisterPowerSettingNotification(IntPtr recipient, ref Guid setting, uint flags);
+
+        [DllImport("user32.dll")]
+        public static extern bool UnregisterPowerSettingNotification(IntPtr handle);
+
         [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         public static extern IntPtr RegisterDeviceNotification(IntPtr recipient, ref DEV_BROADCAST_DEVICEINTERFACE filter, uint flags);
 

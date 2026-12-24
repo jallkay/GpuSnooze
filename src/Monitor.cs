@@ -20,7 +20,7 @@ namespace GpuSnooze
         public bool Battery;
         public int Pct = -1, Wakes, Screen = -1;
         public double Watts = double.NaN, AwakeSeconds;
-        public bool Saver;
+        public bool Saver, Dark;   // Dark: the screen was off for some of it. Not saved
     }
 
     // Battery use over a stretch of time.
@@ -166,7 +166,7 @@ namespace GpuSnooze
         List<string> parts;
         double partsDue, heldFrom = -1;
         bool toldHeld;
-        bool onBattery, first = true, toldStuck, powerDue;
+        bool onBattery, first = true, toldStuck, powerDue, dark;
         int pct = -1, refreshNow, refreshTries, awakeLooks, errors, ticks;
         volatile bool resync = true;
 
@@ -707,6 +707,7 @@ namespace GpuSnooze
             minute = new Minute();
             minute.T = now;
             minute.Battery = onBattery;
+            minute.Dark = dark;
             minuteWattSeconds = minuteWattTime = minuteSeen = 0;
         }
 
@@ -719,8 +720,10 @@ namespace GpuSnooze
             m.Watts = minuteSeen < 20 ? double.NaN : OpenWatts;
             m.Screen = PowerPlan.ScreenBrightness(m.Battery);
             m.Saver = Saver.On;
-            Dictionary<string, double> cores = Apps.MinuteDone(m.Watts, m.Battery, gpu.InstanceId == null || (m.AwakeSeconds == 0 && (minutes.Count == 0 || minutes[minutes.Count - 1].AwakeSeconds == 0)));
-            if (m.Battery && cores != null && !double.IsNaN(m.Watts)) Csv.Append(Paths.Usage, Costs.Header, costs.Add(m, cores));
+            // With the screen off the laptop draws a good deal less for the same work, so those minutes would spoil both the
+            // base and what a busy core seems to cost.
+            Dictionary<string, double> cores = Apps.MinuteDone(m.Watts, m.Battery, !m.Dark && (gpu.InstanceId == null || (m.AwakeSeconds == 0 && (minutes.Count == 0 || minutes[minutes.Count - 1].AwakeSeconds == 0))));
+            if (m.Battery && !m.Dark && cores != null && !double.IsNaN(m.Watts)) Csv.Append(Paths.Usage, Costs.Header, costs.Add(m, cores));
             minutes.Add(m);
             if (minutes.Count > 25000) minutes.RemoveRange(0, 5000);
             Csv.Append(Paths.History, HistoryHeader, Csv.Join(Fmt.Stamp(m.T), m.Battery ? "1" : "0", m.Pct.ToString(Fmt.Inv), Fmt.N(m.Watts, "0.0"), Fmt.N(m.AwakeSeconds, "0"),
@@ -830,6 +833,16 @@ namespace GpuSnooze
         }
 
         public void OnScreen() { lock (gate) { Guard.ScreenArrived(); screensDue = 0; } hurry.Set(); }
+
+        public void OnLit(bool on)
+        {
+            lock (gate)
+            {
+                if (dark != on) return; // nothing new
+                dark = !on;
+                if (minute != null) minute.Dark = true; // off for some of it, either way
+            }
+        }
 
         public void OnUnlock()
         {

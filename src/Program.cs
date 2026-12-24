@@ -23,8 +23,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("BladeBattery")]
 [assembly: AssemblyCompany("BladeBattery contributors")]
 [assembly: AssemblyCopyright("MIT licence")]
-[assembly: AssemblyVersion("0.16.1.0")]
-[assembly: AssemblyFileVersion("0.16.1.0")]
+[assembly: AssemblyVersion("0.16.2.0")]
+[assembly: AssemblyFileVersion("0.16.2.0")]
 [assembly: AssemblyInformationalVersion(GpuSnooze.About.Version)]
 [assembly: ComVisible(false)]
 
@@ -145,8 +145,10 @@ namespace GpuSnooze
         static readonly Guid Audio = new Guid("6994ad04-93ef-11d0-a3cc-00a0c9223196"), AudioOut = new Guid("e6327cad-dcec-4949-ae8a-991e976a79d2"), AudioIn = new Guid("2eef81be-33fa-4800-9670-1cd474972c3f");
         readonly Action<string, string> push;
         readonly Action suspend, resume;
+        static readonly Guid DisplayState = new Guid("6fe69556-704a-47a0-8f24-c28d936fda47"); // GUID_CONSOLE_DISPLAY_STATE
         public Action Screen = delegate { };
-        IntPtr registration, power;
+        public Action<bool> Lit = delegate { }; // the screen went off (false) or came on. Also said once at the start
+        IntPtr registration, power, display;
         bool asleep;
         int resumedTick = Environment.TickCount - 60000;
 
@@ -164,6 +166,9 @@ namespace GpuSnooze
             // Laptops with Modern Standby don't tell desktop apps they're going to sleep unless they ask.
             power = Native.RegisterSuspendResumeNotification(Handle, 0); // DEVICE_NOTIFY_WINDOW_HANDLE
             if (power == IntPtr.Zero) Log.Write("Can't ask to hear about sleep (error " + Marshal.GetLastWin32Error() + ").");
+            Guid state = DisplayState;
+            display = Native.RegisterPowerSettingNotification(Handle, ref state, 0);
+            if (display == IntPtr.Zero) Log.Write("Can't ask to hear about the screen going off (error " + Marshal.GetLastWin32Error() + ").");
         }
 
         protected override void WndProc(ref Message m)
@@ -173,6 +178,7 @@ namespace GpuSnooze
                 try { OnDevice(m.LParam, m.WParam.ToInt64() == 0x8000); } catch (Exception ex) { Log.Write("Device notice: " + ex.Message); }
             }
             else if (m.Msg == 0x007E) push("dev:screen", "Screens changed");
+            else if (m.Msg == 0x0218 && m.WParam.ToInt64() == 0x8013) OnSetting(m.LParam); // PBT_POWERSETTINGCHANGE
             else if (m.Msg == 0x0218) OnPower(m.WParam.ToInt64()); // WM_POWERBROADCAST
             base.WndProc(ref m);
         }
@@ -194,6 +200,15 @@ namespace GpuSnooze
                 resumedTick = Environment.TickCount;
                 resume();
             }
+        }
+
+        // Which setting (16 bytes), the size of its value, then the value: 0 off, 1 on, 2 dimmed.
+        void OnSetting(IntPtr p)
+        {
+            if (p == IntPtr.Zero || Marshal.ReadInt32(p, 16) < 4) return;
+            byte[] g = new byte[16];
+            Marshal.Copy(p, g, 0, 16);
+            if (new Guid(g) == DisplayState) Lit(Marshal.ReadInt32(p, 20) != 0);
         }
 
         void OnDevice(IntPtr p, bool arrived)
@@ -223,6 +238,8 @@ namespace GpuSnooze
             registration = IntPtr.Zero;
             if (power != IntPtr.Zero) Native.UnregisterSuspendResumeNotification(power);
             power = IntPtr.Zero;
+            if (display != IntPtr.Zero) Native.UnregisterPowerSettingNotification(display);
+            display = IntPtr.Zero;
             DestroyHandle();
         }
     }
@@ -295,6 +312,7 @@ namespace GpuSnooze
 
             ears = new Ears(monitor.Push, monitor.OnSuspend, delegate { monitor.OnResume(); if (lights != null) lights.Apply(false); });
             ears.Screen = monitor.OnScreen;
+            ears.Lit = monitor.OnLit;
             monitor.Guard.Ask = delegate(GpuUser u) { Later(delegate { AskGpu(u); }); };
             monitor.Chrome.AskRestart = delegate { Later(AskChrome); };
             if (lights != null) monitor.SettingsEdited = delegate

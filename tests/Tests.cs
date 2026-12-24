@@ -558,6 +558,58 @@ namespace GpuSnooze
             Same("13.0", rows[3][3], "a real minute after waking");
         }
 
+        static void Test_minutes_with_the_screen_off_are_not_in_the_breakdown()
+        {
+            Bench b = new Bench();
+            b.M.OnLit(true);                            // Windows says so at the start
+            Func<int> kept = delegate { return Csv.Read(Paths.Usage, 1000).Count; };
+            int before = kept();
+            b.Go(301);
+            Same(before + 5, kept(), "five minutes with it on are kept");
+            b.M.OnLit(false);                           // a second into the sixth
+            b.Watts = 3; b.Go(300);
+            Same(before + 5, kept(), "none with it off, nor the one it went off in");
+            b.M.OnLit(true);
+            b.Watts = 9; b.Go(300);
+            Same(before + 9, kept(), "nor the one it came back in, but the ones after that are");
+            foreach (string[] row in Csv.Read(Paths.Usage, 1000)) if (row[1] == "3.0") Is(false, "a minute with the screen off was kept");
+            List<string[]> all = Csv.Read(Paths.History, 15);
+            Same(15, all.Count, "every minute is still in the history");
+            Same("3.0", all[8][3], "with what it drew");
+        }
+
+        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr window, int message, IntPtr w, IntPtr l);
+
+        static void Test_hearing_about_the_screen()
+        {
+            List<bool> heard = new List<bool>();
+            using (Ears e = new Ears(delegate { }, delegate { heard.Add(false); heard.Add(false); }, delegate { heard.Add(true); heard.Add(true); }))
+            {
+                e.Lit = delegate(bool on) { heard.Add(on); };
+                DateTime end = DateTime.Now.AddSeconds(5);
+                while (heard.Count == 0 && DateTime.Now < end) { System.Windows.Forms.Application.DoEvents(); System.Threading.Thread.Sleep(20); }
+                Console.WriteLine("  this PC: Windows " + (heard.Count == 0 ? "didn't say whether the screen is on" : "says the screen is " + (heard[0] ? "on" : "off")));
+                heard.Clear();
+                IntPtr p = Marshal.AllocHGlobal(24);
+                try
+                {
+                    Action<string, int> say = delegate(string setting, int value)
+                    {
+                        Marshal.Copy(new Guid(setting).ToByteArray(), 0, p, 16);
+                        Marshal.WriteInt32(p, 16, 4);
+                        Marshal.WriteInt32(p, 20, value);
+                        SendMessage(e.Handle, 0x0218, new IntPtr(0x8013), p);
+                    };
+                    say("6fe69556-704a-47a0-8f24-c28d936fda47", 0);
+                    say("6fe69556-704a-47a0-8f24-c28d936fda47", 2);
+                    say("6fe69556-704a-47a0-8f24-c28d936fda47", 1);
+                    say("5d3e9a59-e9d5-4b00-a6bd-ff34ff516548", 0);   // the power source, which isn't the screen
+                }
+                finally { Marshal.FreeHGlobal(p); }
+                Same("False True True", string.Join(" ", heard.ConvertAll(delegate(bool x) { return x.ToString(); }).ToArray()), "off, dimmed, on, and nothing else");
+            }
+        }
+
         static void Test_old_sleep_spikes_are_left_out()
         {
             List<Minute> m = new List<Minute>();

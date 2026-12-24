@@ -329,8 +329,8 @@ namespace GpuSnooze
 
         static string CostSentence(View v)
         {
-            if (v.Cost == null) return "This needs about " + Costs.Enough + " minutes on battery first.";
-            return ((v.Cost.From - v.Spell[0].T).TotalMinutes > 5 ? "From " + v.Cost.From.ToString("HH:mm", Fmt.Inv) + ", when this began to be recorded. " : "") + v.Cost.Sentence;
+            if (v.Cost == null) return "This needs about " + Costs.Enough + " minutes on battery, with the screen on, first.";
+            return ((v.Cost.From - v.Spell[0].T).TotalMinutes > 5 ? "From " + v.Cost.From.ToString("HH:mm", Fmt.Inv) + ". " : "") + v.Cost.Sentence;
         }
 
         static string SpellTitle(View v)

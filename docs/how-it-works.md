@@ -64,7 +64,7 @@ What it has learnt is in `apps.csv` in the data folder: app names, how busy each
 
 ## What used power above the base
 
-The base is the average of the quietest tenth of minutes on battery with the GPU asleep: the screen, Wi-Fi, memory and whatever else is always on. Anything above it is divided between programs by how much more processor time each used than in those quiet minutes. What's left goes to the NVIDIA GPU if it was awake, and otherwise to "everything else". The parts are scaled to add up to what the battery's gauge measured. It's an estimate, and it needs 15 minutes on battery first.
+The base is the average of the quietest tenth of minutes on battery with the GPU asleep: the screen, Wi-Fi, memory and whatever else is always on. Anything above it is divided between programs by how much more processor time each used than in those quiet minutes. What's left goes to the NVIDIA GPU if it was awake, and otherwise to "everything else". The parts are scaled to add up to what the battery's gauge measured. Minutes with the screen off are left out, because the laptop draws less then than it ever could with it on. It's an estimate, and it needs 15 minutes on battery first.
 
 ## The battery saver
 

@@ -353,10 +353,10 @@ namespace GpuSnooze
             }
         }
 
-        // A minute of history has closed: learn what a busy core costs. Returns the cores each program kept busy, or null if too little was seen.
-        public Dictionary<string, double> MinuteDone(double watts, bool onBattery, bool gpuAsleep)
+        // A minute of history has closed: learn what a busy core costs, if the GPU was asleep and the screen on (typical). Returns the cores each program kept busy, or null if too little was seen.
+        public Dictionary<string, double> MinuteDone(double watts, bool onBattery, bool typical)
         {
-            if (onBattery && gpuAsleep && coreTime >= 40) Model.Add(coreSeconds / coreTime, watts);
+            if (onBattery && typical && coreTime >= 40) Model.Add(coreSeconds / coreTime, watts);
             Dictionary<string, double> cores = null;
             if (coreTime >= 20)
             {

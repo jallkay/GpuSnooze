@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.2
+
+**What used power above the base** now leaves out time with the screen off. The laptop draws less then (about 2 W less on the test laptop), so a long spell with the screen off made the base read too low, and the screen itself showed up under "Everything else". What a busy processor core costs, which the pop-ups use too, is no longer worked out from those minutes either.
+
+Minutes that 0.16.1 recorded with the screen off can't be told apart, so they stay in the base until enough new ones have been added.
+
 ## 0.16.1
 
 **GpuSnooze is now called BladeBattery.** Its settings, history and folders stay where they were.

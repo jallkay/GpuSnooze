@@ -13,7 +13,7 @@ namespace GpuSnooze
     {
         public const string Name = "BladeBattery"; // what people see
         public const string Id = "GpuSnooze";      // its first name: still the name of its folders, registry entries and scheduled task
-        public const string Version = "0.16.1";
+        public const string Version = "0.16.2";
         // Filled in when the project has a public home. The app never opens it by itself.
         public const string Home = "";
     }

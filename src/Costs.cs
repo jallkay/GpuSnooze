@@ -4,6 +4,8 @@
 // minute, each program is charged for the processor time it used beyond what it uses in those quiet minutes, at the rate
 // this laptop's battery has shown a busy core to cost. What that doesn't explain is put down to the GPU if it was awake,
 // and otherwise left as "everything else". So it's an estimate, but one that always adds up to the measured average.
+//
+// Minutes with the screen off never get here: they draw less than the base could be with it on. See Monitor.CloseMinute.
 
 using System;
 using System.Collections.Generic;
@@ -40,7 +42,7 @@ namespace GpuSnooze
         {
             get
             {
-                string s = "Averaging " + Fmt.Watts(Average) + " over " + Fmt.Dur(Minutes * 60) + ". ";
+                string s = "Averaging " + Fmt.Watts(Average) + " over " + Fmt.Dur(Minutes * 60) + " with the screen on. ";
                 if (Causes.Count == 0) return s + "That's about as low as this laptop goes, so there's nothing to take apart.";
                 return s + "About " + Fmt.Watts(Base) + " of that is the base: the screen, Wi-Fi, memory and whatever else is on even when little is happening. The other " + Fmt.Watts(Above) + " went on:";
             }
