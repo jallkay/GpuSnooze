@@ -41,6 +41,29 @@ namespace GpuSnooze
         }
     }
 
+    // An NVIDIA card is more than its GPU: there's a sound controller, and sometimes a USB one. Windows gives each its own
+    // power state, and the card only switches off when all of them are asleep. Reading these doesn't wake anything.
+    static class NvidiaCard
+    {
+        static readonly Guid DisplayClass = new Guid("4d36e968-e325-11ce-bfc1-08002be10318"), SystemClass = new Guid("4d36e97d-e325-11ce-bfc1-08002be10318"), UsbClass = new Guid("36fc9e60-c465-11cf-8056-444553540000");
+
+        public static bool IsNvidia(string id) { return id.StartsWith("PCI\\VEN_10DE", StringComparison.OrdinalIgnoreCase); }
+
+        public static string Gpu() { return Native.DeviceIds(DisplayClass).Find(IsNvidia); }
+
+        // Everything on the card apart from the GPU.
+        public static List<string> OtherParts()
+        {
+            List<string> l = Native.DeviceIds(SystemClass).FindAll(IsNvidia);
+            l.AddRange(Native.DeviceIds(UsbClass).FindAll(IsNvidia));
+            return l;
+        }
+
+        public static bool IsOn(string id) { return IsOn(Native.DeviceProperty(id, new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), 32, 64)); } // DEVPKEY_Device_PowerData
+
+        internal static bool IsOn(byte[] power) { return power != null && power.Length >= 8 && BitConverter.ToInt32(power, 4) == 1; }
+    }
+
     static class Hdmi
     {
         static readonly Guid MediaClass = new Guid("4d36e96c-e325-11ce-bfc1-08002be10318");
@@ -83,7 +106,53 @@ namespace GpuSnooze
                 }
                 else if (isOff && state.HasOff(id)) ok &= Set(id, true, battery);
             }
+            if (battery)
+                foreach (string id in Devices())
+                    if (state.HasOff(id) && IsDisabled(id)) Settle(id);
             return ok;
+        }
+
+        // The sound device hangs off a sound controller, which is the other half of the NVIDIA card. If the device was
+        // already off when the laptop started, nothing ever tells the controller it can sleep. While it's on, the whole card
+        // has power, even with the GPU asleep: 35 W instead of 9 W on the test laptop. Turning the device on and off again
+        // lets the controller go to sleep.
+        static void Settle(string id)
+        {
+            string controller = Controller(id);
+            string gpu = NvidiaCard.Gpu();
+            if (controller == null || gpu == null) return;
+            Settle(Native.OnBattery, delegate { return NvidiaCard.IsOn(gpu); }, delegate { return NvidiaCard.IsOn(controller); }, delegate(bool on) { return Set(id, on, true); }, Thread.Sleep, Note);
+        }
+
+        internal const int Sure = 8, Patience = 45, SleepsWithin = 20; // seconds
+
+        internal static bool Settle(Func<bool> battery, Func<bool> gpuOn, Func<bool> partOn, Func<bool, bool> set, Action<int> wait, Action<string> note)
+        {
+            // Both halves may rightly be awake for a while after starting up, so it only counts with the GPU asleep.
+            int alone = 0;
+            for (int t = 0; alone < Sure; t++)
+            {
+                if (!battery() || !partOn()) return true; // plugged in: that has a run of its own coming
+                if (t >= Patience) return false;          // the GPU is in use
+                alone = gpuOn() ? 0 : alone + 1;
+                wait(1000);
+            }
+            note("The NVIDIA card's sound part was still on with the GPU asleep, keeping the card powered. Turning it on and off again.");
+            if (!set(true)) return false;
+            for (int t = 0; t < SleepsWithin && partOn(); t++) wait(1000);
+            if (!battery()) return true;
+            if (!set(false)) return false;
+            wait(3000);
+            bool ok = !partOn();
+            note(ok ? "The card can switch off now." : "It's still on.");
+            return ok;
+        }
+
+        // The PCI device a sound device belongs to, if that's part of an NVIDIA card.
+        static string Controller(string soundId)
+        {
+            string p = Native.DeviceText(soundId, new Guid("4340a6c5-93fa-4706-972c-7b648008a5a7"), 8); // DEVPKEY_Device_Parent
+            return p != null && NvidiaCard.IsNvidia(p) ? p : null;
         }
 
         public static bool Set(string id, bool on, bool battery)

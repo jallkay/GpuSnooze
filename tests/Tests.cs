@@ -417,6 +417,7 @@ namespace GpuSnooze
             public readonly Dictionary<long, ProcInfo> Running = new Dictionary<long, ProcInfo>();
             public DateTime Now = T0;
             public bool Battery = true, Awake;
+            public bool? Part;
             public int Pct = 80;
             public double Step = 1, Watts = 9;
             double up;
@@ -449,6 +450,7 @@ namespace GpuSnooze
                     r.Changed = !started || was != Battery;
                     r.Pct = Pct;
                     r.Power = Awake ? GpuPower.Awake : GpuPower.Asleep;
+                    r.PartOn = Part;
                     r.Procs = new Dictionary<long, ProcInfo>(Running);
                     if (Awake) r.Holders = new List<long>();
                     r.Battery = new BatteryStatus();
@@ -910,6 +912,88 @@ namespace GpuSnooze
             Same(string.Join("|", s.Lines()), string.Join("|", HdmiState.Parse(s.Lines()).Lines()), "same after saving");
             Same("battery", HdmiState.Parse(new string[] { "mode=other" }).Mode, "unknown mode");
             Is(Hdmi.IsMissing(@"HDAUDIO\FUNC_01&VEN_10DE&DEV_FFFF\nothing"), "a device that isn't there");
+        }
+
+        // The two halves of an NVIDIA card, as Windows handled them on the test laptop.
+        class FakeCard
+        {
+            public bool Battery = true, Gpu, Part = true, SleepsWhenOn = true;
+            public int Seconds, PlugInAt = -1, GpuSleepsAt = -1;
+            public readonly List<string> Did = new List<string>();
+
+            public bool Run()
+            {
+                return Hdmi.Settle(delegate { return Battery; }, delegate { return Gpu; }, delegate { return Part; },
+                    delegate(bool on) { Did.Add(on ? "on" : "off"); if (on) from = Seconds; return true; },
+                    delegate(int ms)
+                    {
+                        Seconds += ms / 1000;
+                        if (Seconds == PlugInAt) Battery = false;
+                        if (Seconds == GpuSleepsAt) Gpu = false;
+                        if (from >= 0 && SleepsWhenOn && Seconds >= from + 9) Part = false;
+                    }, delegate { });
+            }
+
+            int from = -1;
+        }
+
+        static void Test_starting_up_on_battery_lets_the_card_sleep()
+        {
+            FakeCard c = new FakeCard();
+            Is(c.Run() && !c.Part, "the card can switch off");
+            Same("on,off", string.Join(",", c.Did.ToArray()), "on and off again, once");
+            Is(c.Seconds < 40, "well inside the two minutes the task is allowed: " + c.Seconds);
+
+            c = new FakeCard(); c.Part = false;
+            Is(c.Run() && c.Did.Count == 0 && c.Seconds == 0, "nothing to do when it's asleep already");
+
+            c = new FakeCard(); c.Gpu = true; c.GpuSleepsAt = 12;
+            Is(c.Run() && c.Did.Count == 2, "waits for the GPU to finish first");
+            Is(c.Seconds >= 20, "and gives the other half a fair chance");
+
+            c = new FakeCard(); c.Gpu = true;
+            Is(!c.Run() && c.Did.Count == 0, "left alone while the GPU is in use");
+
+            c = new FakeCard(); c.PlugInAt = 3;
+            Is(c.Run() && c.Did.Count == 0, "plugged in meanwhile: nothing to do");
+            c = new FakeCard(); c.PlugInAt = 11;
+            Is(c.Run(), "plugged in half way");
+            Same("on", string.Join(",", c.Did.ToArray()), "the sound is left on, as it should be on mains");
+
+            c = new FakeCard(); c.SleepsWhenOn = false;
+            Is(!c.Run(), "says so if that didn't help");
+            Same("on,off", string.Join(",", c.Did.ToArray()), "and doesn't go round again");
+            Is(c.Seconds < 100, "nor take too long: " + c.Seconds);
+        }
+
+        static void Test_the_whole_card_is_watched()
+        {
+            Is(NvidiaCard.IsNvidia(@"PCI\VEN_10DE&DEV_228B&SUBSYS_20141A58") && NvidiaCard.IsNvidia(@"pci\ven_10de&dev_249d") && !NvidiaCard.IsNvidia(@"PCI\VEN_1022&DEV_15E3") && !NvidiaCard.IsNvidia(@"HDAUDIO\FUNC_01&VEN_10DE"), "parts of an NVIDIA card");
+            Is(NvidiaCard.IsOn(new byte[] { 56, 0, 0, 0, 1, 0, 0, 0 }) && !NvidiaCard.IsOn(new byte[] { 56, 0, 0, 0, 4, 0, 0, 0 }) && !NvidiaCard.IsOn((byte[])null), "on or asleep");
+
+            Bench b = new Bench();
+            b.Go(20);
+            b.Part = true;
+            b.Go(20);
+            Is(!b.M.Latest.CardHeld, "not for a moment after a wake");
+            b.Go(20);
+            Is(b.M.Latest.CardHeld && b.M.Look().CardHeld, "after half a minute it shows");
+            Same(0, b.Told.Count, "but the helper gets its chance first");
+            b.Part = null;                          // it's only looked at every ten seconds
+            b.Go(130);
+            Same(1, b.Told.Count, "then it says so");
+            Is(b.Told.Count > 0 && b.Told[0].Contains("plug in for 15 seconds"), "with what to do about it");
+            b.Go(300);
+            Same(1, b.Told.Count, "once");
+            b.Part = false;
+            b.Go(1);
+            Is(!b.M.Latest.CardHeld, "cleared");
+            b.Part = true; b.Battery = false;
+            b.Go(300);
+            Is(!b.M.Latest.CardHeld && b.Told.Count == 1, "it doesn't matter when plugged in");
+            b.Battery = true; b.Awake = true;
+            b.Go(50);
+            Is(!b.M.Latest.CardHeld, "nor while the GPU itself is awake");
         }
 
         static void Test_the_helper_inside()

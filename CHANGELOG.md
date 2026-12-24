@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.16.0 (not released yet)
+## 0.16.1 (not released yet)
 
 **GpuSnooze is now called BladeBattery.** Its settings, history and folders stay where they were.
 
@@ -23,6 +23,10 @@
 - They say roughly what closing would save, worked out from your own laptop's battery once there's enough to go on.
 - Nothing closes unless you say so, and nothing is ever forced: an app that asks about saving, or won't close, is left alone.
 - Apps playing sound, or using the camera or microphone, count as being used. Security, VPN, syncing, password, remote desktop and laptop makers' apps are never offered for closing.
+
+**The HDMI sound fix no longer keeps the card powered after starting up on battery.** If the laptop was started while unplugged with NVIDIA's HDMI sound already off, the card's sound controller stayed on, and the whole card with it: 35 W instead of 9 W on the test laptop. If you have the fix from 0.9.x, the check-up offers the update. Until then, plugging in for 15 seconds clears it.
+
+**It now watches the whole NVIDIA card, not only the GPU**, and says so if another part of the card is keeping it powered.
 
 **Going to sleep no longer looks like a minute of heavy use.** The last few seconds before a sleep were logged as a whole minute, which put a false peak in the averages. Ones already logged are left out too.
 

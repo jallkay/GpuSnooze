@@ -37,7 +37,7 @@ namespace GpuSnooze
             b.Append("Laptop: ").Append(Reg(bios, "SystemManufacturer")).Append(' ').Append(Reg(bios, "SystemProductName")).Append('\n');
             b.Append("Processor: ").Append(Reg(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString")).Append('\n');
             b.Append("Windows: ").Append(Reg(windows, "DisplayVersion")).Append(", build ").Append(Reg(windows, "CurrentBuild")).Append('.').Append(Reg(windows, "UBR")).Append('\n');
-            b.Append("GPU: ").Append(v.HasGpu ? v.GpuName : "no NVIDIA GPU found").Append(v.HasOtherGpu ? ", plus built-in graphics" : ", no other graphics").Append("; now ").Append(v.Power.ToString().ToLowerInvariant()).Append('\n');
+            b.Append("GPU: ").Append(v.HasGpu ? v.GpuName : "no NVIDIA GPU found").Append(v.HasOtherGpu ? ", plus built-in graphics" : ", no other graphics").Append("; now ").Append(v.CardHeld ? "card still powered, GPU " : "").Append(v.Power.ToString().ToLowerInvariant()).Append('\n');
             foreach (ScreenInfo s in v.Screens) b.Append("Screen: ").Append(s.Kind).Append(s.OnNvidia ? " on NVIDIA" : " on built-in graphics").Append('\n');
             b.Append("Battery: ").Append(v.Pct < 0 ? "none" : v.Pct + "%, full charge " + Fmt.N(v.FullWh, "0.0") + " Wh of " + Fmt.N(v.DesignWh, "0.0") + " Wh").Append(v.OnBattery ? ", on battery, " + Fmt.Watts(v.Watts) : ", plugged in").Append('\n');
             b.Append("Battery saver: ").Append(v.SaverOn ? "on" : "off").Append("; Windows Energy Saver: ").Append(v.EnergySaver ? "on" : "off").Append('\n');

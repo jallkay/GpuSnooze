@@ -191,12 +191,13 @@ namespace GpuSnooze
         static string Headline(View v)
         {
             if (!v.HasGpu) return "No NVIDIA GPU found";
-            return v.Power == GpuPower.Asleep ? "The NVIDIA GPU is asleep" : v.Power == GpuPower.Awake ? "The NVIDIA GPU is awake" : "Windows isn't saying whether the GPU is awake";
+            return v.CardHeld ? "The GPU is asleep, but its card still has power" : v.Power == GpuPower.Asleep ? "The NVIDIA GPU is asleep" : v.Power == GpuPower.Awake ? "The NVIDIA GPU is awake" : "Windows isn't saying whether the GPU is awake";
         }
 
         static string SubHeadline(View v)
         {
             List<string> bits = new List<string>();
+            if (v.CardHeld) bits.Add(Checkup.HeldAdvice);
             if (v.Power == GpuPower.Awake)
             {
                 bool screen = false;

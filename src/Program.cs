@@ -23,8 +23,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("BladeBattery")]
 [assembly: AssemblyCompany("BladeBattery contributors")]
 [assembly: AssemblyCopyright("MIT licence")]
-[assembly: AssemblyVersion("0.16.0.0")]
-[assembly: AssemblyFileVersion("0.16.0.0")]
+[assembly: AssemblyVersion("0.16.1.0")]
+[assembly: AssemblyFileVersion("0.16.1.0")]
 [assembly: AssemblyInformationalVersion(GpuSnooze.About.Version)]
 [assembly: ComVisible(false)]
 
@@ -364,11 +364,12 @@ namespace GpuSnooze
         void UpdateIcon()
         {
             Glance v = monitor.Latest;
-            string key = v.Power + "|" + v.OnBattery;
+            GpuPower shown = v.CardHeld ? GpuPower.Awake : v.Power;
+            string key = shown + "|" + v.OnBattery;
             Icon i;
-            if (!icons.TryGetValue(key, out i)) { i = Theme.TrayIcon(v.Power, v.OnBattery, Math.Max(16, SystemInformation.SmallIconSize.Width)); icons[key] = i; }
+            if (!icons.TryGetValue(key, out i)) { i = Theme.TrayIcon(shown, v.OnBattery, Math.Max(16, SystemInformation.SmallIconSize.Width)); icons[key] = i; }
             if (icon.Icon != i) icon.Icon = i;
-            string t = !v.Ready ? About.Name : !v.HasGpu ? "No NVIDIA GPU found" : v.Power == GpuPower.Asleep ? "NVIDIA GPU asleep" : v.Power == GpuPower.Awake ? "NVIDIA GPU awake" : "NVIDIA GPU: unknown";
+            string t = !v.Ready ? About.Name : !v.HasGpu ? "No NVIDIA GPU found" : v.CardHeld ? "NVIDIA card still powered" : v.Power == GpuPower.Asleep ? "NVIDIA GPU asleep" : v.Power == GpuPower.Awake ? "NVIDIA GPU awake" : "NVIDIA GPU: unknown";
             if (v.OnBattery && !double.IsNaN(v.Watts)) t += ", " + Fmt.Watts(v.Watts);
             if (!double.IsNaN(v.HoursLeft)) t += ", " + Fmt.Dur(v.HoursLeft * 3600) + " left";
             if (t.Length > 63) t = t.Substring(0, 63); // the longest Windows allows

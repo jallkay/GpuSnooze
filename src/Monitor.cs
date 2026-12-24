@@ -48,6 +48,7 @@ namespace GpuSnooze
         public bool HasGpu, HasOtherGpu, OnBattery, SaverOn, EnergySaver;
         public string GpuName = "NVIDIA GPU", SaverStatus = "", SleepText;
         public GpuPower Power;
+        public bool CardHeld;                                   // the GPU is asleep, but another part of the card isn't
         public int Pct = -1, Cycles, RefreshNow;
         public double Watts = double.NaN, RemainWh = double.NaN, FullWh = double.NaN, DesignWh = double.NaN, CostPerWake = double.NaN, Chance;
         public DateTime AwakeSince = DateTime.MinValue, Started;
@@ -80,6 +81,7 @@ namespace GpuSnooze
     {
         public bool Ready, HasGpu, OnBattery;
         public GpuPower Power;
+        public bool CardHeld;
         public double Watts = double.NaN, HoursLeft = double.NaN;
     }
 
@@ -91,6 +93,7 @@ namespace GpuSnooze
         public int Pct;
         public BatteryStatus Battery;                     // null: not read this time
         public GpuPower Power;
+        public bool? PartOn;                              // another part of the NVIDIA card is awake; null: not looked at this time
         public Dictionary<long, ProcInfo> Procs;          // null: nothing has started since the last one
         public List<long> Holders;                        // null: the GPU is asleep, so they weren't read
     }
@@ -159,6 +162,10 @@ namespace GpuSnooze
         GpuPower power;
         string front;
         string sleepText;
+        const double PartEvery = 10, HeldAfter = 30, TellHeldAfter = 150; // seconds; the HDMI helper puts it right within about a minute and a half
+        List<string> parts;
+        double partsDue, heldFrom = -1;
+        bool toldHeld;
         bool onBattery, first = true, toldStuck, powerDue;
         int pct = -1, refreshNow, refreshTries, awakeLooks, errors, ticks;
         volatile bool resync = true;
@@ -313,6 +320,12 @@ namespace GpuSnooze
             r.Power = peeked ?? gpu.Power();
             peeked = null;
             if (r.Power != GpuPower.Awake) asleepAt = r.Now;
+            if (gpu.InstanceId != null && (r.Changed || Up >= partsDue))
+            {
+                if (parts == null || r.Changed) parts = NvidiaCard.OtherParts();
+                r.PartOn = parts.Exists(NvidiaCard.IsOn);
+                partsDue = Up + PartEvery;
+            }
             bool waking = r.Power == GpuPower.Awake && power != GpuPower.Awake;
             if (!procs.CanPeek || waking || Up >= procsDue || procs.AnyNew()) { r.Procs = procs.Take(); procsDue = Up + ProcsEvery; }
             if (r.Power != GpuPower.Awake) awakeLooks = 0;
@@ -366,6 +379,9 @@ namespace GpuSnooze
             if (!awake) holders.Clear();
             power = r.Power;
             if (awake && onBattery && !toldStuck && up - stuckFrom >= 60) TellStuck(now);
+            if (awake || !onBattery || r.PartOn == false) { heldFrom = -1; toldHeld = false; }
+            else if (r.PartOn == true && heldFrom < 0) heldFrom = up;
+            if (heldFrom >= 0 && !toldHeld && up - heldFrom >= TellHeldAfter) TellHeld();
 
             Collect(now, awake, dt);
             if (resumed != DateTime.MinValue && up - resumedUp >= 10) FinishSleep(now);
@@ -378,6 +394,7 @@ namespace GpuSnooze
             g.HasGpu = gpu.InstanceId != null;
             g.OnBattery = onBattery;
             g.Power = power;
+            g.CardHeld = CardHeld;
             g.Watts = status.Watts;
             View v = new View();
             v.OnBattery = onBattery; v.Watts = status.Watts; v.RemainWh = status.RemainWh;
@@ -619,6 +636,15 @@ namespace GpuSnooze
             Log.Write("GPU still awake after a minute on battery. Using it: " + who + ".");
             if (settings.On("notify.stuck", true) && Notify != null)
                 Notify("The NVIDIA GPU is staying awake", holders.Count > 0 ? "Using it: " + who + ". Close it if you don't need it." : "It's draining the battery, but no app shows as using it.", "wakes");
+        }
+
+        bool CardHeld { get { return heldFrom >= 0 && Up - heldFrom >= HeldAfter; } }
+
+        void TellHeld()
+        {
+            toldHeld = true;
+            Log.Write("The GPU is asleep, but another part of the NVIDIA card has stayed on, which keeps the card powered.");
+            if (settings.On("notify.stuck", true) && Notify != null) Notify("The NVIDIA card is still using power", Checkup.HeldAdvice, "checkup");
         }
 
         void TellSuspects()
@@ -864,6 +890,7 @@ namespace GpuSnooze
                 v.HasOtherGpu = gpu.HasOtherGpu;
                 v.GpuName = gpu.Name;
                 v.Power = power;
+                v.CardHeld = CardHeld;
                 v.AwakeSince = awakeSince;
                 v.OnBattery = onBattery;
                 v.Pct = pct;

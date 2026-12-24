@@ -30,7 +30,7 @@ namespace GpuSnooze
     {
         public const int Ok = 0, Declined = 1, NotAdmin = 2, NoDevice = 3, Failed = 4, Missing = 5, NoFiles = 6, NoTask = 7, NoSwitch = 8;
         // Goes up when helper/Helper.cs or src/Hdmi.cs changes, so people who already have the fix are offered the new one.
-        public const string HelperVersion = "1";
+        public const string HelperVersion = "2";
         const string TaskName = "GpuSnooze HDMI sound", BlockTask = "BladeBattery GPU block", HelperName = "GpuSnoozeHelper.exe";
 
         static string HelperExe { get { return Path.Combine(Hdmi.Dir, HelperName); } }

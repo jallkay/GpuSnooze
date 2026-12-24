@@ -67,6 +67,7 @@ namespace GpuSnooze
             {
                 ScreenWiring(list, v);
                 NvidiaApp(list);
+                if (v.CardHeld) list.Add(Make("card", Level.Fix, "The NVIDIA card still has power, though the GPU is asleep", HeldAdvice, "Measured on the test laptop: 35 W like this, 9 W once cleared."));
                 HdmiSound(list);
                 StartupApps(list);
                 SensorReaders(list);
@@ -232,6 +233,8 @@ namespace GpuSnooze
             }
             else list.Add(Make("nvidia-app", Level.Good, "The NVIDIA App isn't running", "Its background service is a common cause of regular wakes.", null));
         }
+
+        public const string HeldAdvice = "Part of the card, usually its HDMI sound, has stayed on. That can use 25 W or more. To clear it, plug in for 15 seconds, then unplug.";
 
         static void HdmiSound(List<Finding> list)
         {

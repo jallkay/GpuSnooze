@@ -8,7 +8,7 @@ using System.Reflection;
 [assembly: AssemblyTitle("BladeBattery helper")]
 [assembly: AssemblyProduct("BladeBattery")]
 [assembly: AssemblyCompany("BladeBattery contributors")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
 
 namespace GpuSnooze
 {
