@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.16.1 (not released yet)
+## 0.16.1
 
 **GpuSnooze is now called BladeBattery.** Its settings, history and folders stay where they were.
 

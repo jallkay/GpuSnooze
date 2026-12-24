@@ -81,4 +81,4 @@ jobs:
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create $env:GITHUB_REF_NAME out/GpuSnooze.exe out/SHA256SUMS.txt --repo $env:GITHUB_REPOSITORY --title "GpuSnooze $env:GITHUB_REF_NAME" --notes "See CHANGELOG.md for what's new." --draft --verify-tag
+        run: gh release create $env:GITHUB_REF_NAME out/GpuSnooze.exe out/SHA256SUMS.txt --repo $env:GITHUB_REPOSITORY --title "BladeBattery $env:GITHUB_REF_NAME" --notes "See CHANGELOG.md for what's new." --draft --verify-tag

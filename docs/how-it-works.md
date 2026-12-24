@@ -1,8 +1,10 @@
 # How it works
 
+BladeBattery was called GpuSnooze until version 0.16. Its file, folders and scheduled task still use the old name.
+
 ## Seeing a wake without causing one
 
-Every device in Windows has a power state: D0 is fully on, D3 is off. The Plug and Play manager keeps track of it, and reading it (`DEVPKEY_Device_PowerData`, through `CM_Get_DevNode_Property`) doesn't touch the device. GpuSnooze reads it four times a second. All its watching together takes about half a percent of one processor core.
+Every device in Windows has a power state: D0 is fully on, D3 is off. The Plug and Play manager keeps track of it, and reading it (`DEVPKEY_Device_PowerData`, through `CM_Get_DevNode_Property`) doesn't touch the device. BladeBattery reads it four times a second. All its watching together takes about half a percent of one processor core.
 
 It never uses NVML, `nvidia-smi`, NVAPI or DirectX to look at the GPU. Asking the driver anything wakes the GPU.
 
@@ -10,7 +12,7 @@ Which apps are using the GPU comes from Windows' own `GPU Process Memory` counte
 
 ## Naming the cause
 
-Windows doesn't record what woke a device, and by the time you look, the culprit has often gone. So GpuSnooze counts. While the GPU is asleep it notes:
+Windows doesn't record what woke a device, and by the time you look, the culprit has often gone. So BladeBattery counts. While the GPU is asleep it notes:
 
 - programs and Windows services starting
 - you switching to another window
@@ -29,13 +31,13 @@ Two things would fool a plain count, so it allows for them:
 | Likely cause | at least 3 matches, on at least 30% of occasions, with odds of luck under 1 in 1,000, and at least a quarter of them clearly before the wake |
 | Possible cause | at least 2 matches, on at least 20% of occasions, with odds of luck under 1 in 50 |
 
-Counts are kept for 7 days. Things that happen while the GPU is already awake aren't counted. Nor are programs starting in the half-minute after you unlock, plug in or unplug, or in the minute and a half after waking the laptop or starting GpuSnooze. A lot starts then, and the GPU wakes anyway.
+Counts are kept for 7 days. Things that happen while the GPU is already awake aren't counted. Nor are programs starting in the half-minute after you unlock, plug in or unplug, or in the minute and a half after waking the laptop or starting BladeBattery. A lot starts then, and the GPU wakes anyway.
 
-**Limits.** This is evidence, not proof. When two things always happen together, it can only guess which one matters, so it shows both. A wake that starts inside Windows or the driver leaves nothing to count. A program that comes and goes in under a quarter of a second (up to a second on older versions of Windows) is usually missed, and something else that ran at the same moment can be named instead. Catching those takes admin rights, so GpuSnooze doesn't. If a laptop has two NVIDIA GPUs, only the first is watched.
+**Limits.** This is evidence, not proof. When two things always happen together, it can only guess which one matters, so it shows both. A wake that starts inside Windows or the driver leaves nothing to count. A program that comes and goes in under a quarter of a second (up to a second on older versions of Windows) is usually missed, and something else that ran at the same moment can be named instead. Catching those takes admin rights, so BladeBattery doesn't. If a laptop has two NVIDIA GPUs, only the first is watched.
 
 ## Measuring the cost
 
-Power comes from the battery's own gauge, so it only works on battery. For each wake GpuSnooze adds up the draw above the level just before it. The gauge is slow: a 2-second wake shows up as about 12 seconds of higher draw, but the total comes out right.
+Power comes from the battery's own gauge, so it only works on battery. For each wake BladeBattery adds up the draw above the level just before it. The gauge is slow: a 2-second wake shows up as about 12 seconds of higher draw, but the total comes out right.
 
 ## Keeping apps off the NVIDIA GPU
 
@@ -48,11 +50,11 @@ What was tried first, on a Razer Blade 14 (2021):
 
 With the block on, DirectX 11 and 12, Vulkan and CUDA were all refused and the GPU stayed asleep. OpenCL, and programs that ask Windows for a list of video cards, still wake it.
 
-The helper runs as SYSTEM, because Windows ignores an ordinary program's hold on system files. It takes one yes-or-no from BladeBattery and nothing else. It lets go when you plug in, when an approved app starts, when a screen needs the GPU, and whenever BladeBattery isn't running.
+The helper runs as SYSTEM, because Windows ignores an ordinary program's hold on system files. It takes one yes-or-no from BladeBattery and nothing else. It lets go when you plug in, when an approved app starts, when a screen needs the GPU, and whenever BladeBattery isn't running. It lives in `C:\Program Files\BladeBattery GPU block`, a folder only administrators can change. **Remove the helper** on the Battery saver page deletes it and its scheduled task.
 
 ## The pop-ups about apps
 
-Every ten seconds GpuSnooze adds up the processor time of each app, all its processes together, and notes which app is in front. It asks only on battery, only when someone's at the laptop, never over a full-screen window, and at most once an hour.
+Every ten seconds BladeBattery adds up the processor time of each app, all its processes together, and notes which app is in front. It asks only on battery, only when someone's at the laptop, never over a full-screen window, and at most once an hour.
 
 The watts come from your own laptop. For each minute on battery with the GPU asleep it compares the processor's work with the battery's draw. After 45 minutes of that it can say what a busy core costs. Until then it gives a share of a core instead.
 
@@ -60,9 +62,13 @@ If you choose *Close*, the app's windows are asked to close, as if you'd pressed
 
 What it has learnt is in `apps.csv` in the data folder: app names, how busy each usually is in the background, and until when to leave it alone.
 
+## What used power above the base
+
+The base is the average of the quietest tenth of minutes on battery with the GPU asleep: the screen, Wi-Fi, memory and whatever else is always on. Anything above it is divided between programs by how much more processor time each used than in those quiet minutes. What's left goes to the NVIDIA GPU if it was awake, and otherwise to "everything else". The parts are scaled to add up to what the battery's gauge measured. It's an estimate, and it needs 15 minutes on battery first.
+
 ## The battery saver
 
-It copies your current power plan, changes only the copy's battery values, and switches Windows to it. Turning it off switches back and deletes the copy. If you, or your laptop maker's software, choose another plan, GpuSnooze takes that as "off" and doesn't fight it. Power settings you change in Windows while the saver is on are carried over to your own plan.
+It copies your current power plan, changes only the copy's battery values, and switches Windows to it. Turning it off switches back and deletes the copy. If you, or your laptop maker's software, choose another plan, BladeBattery takes that as "off" and doesn't fight it. Power settings you change in Windows while the saver is on are carried over to your own plan.
 
 Screen brightness is the exception. Windows keeps it as it is when you plug in or unplug, by copying it from one setting to the other. So the saver dims the screen each time you unplug, remembers what it was, and puts that back when you plug in. If you change it by hand while on battery, it's left alone until you next plug in.
 
@@ -70,7 +76,7 @@ Windows' *Power mode* (Settings > System > Power) has its own processor preferen
 
 On the Ryzen 9 5900HX it was tested on, CPU boost was the only processor limit that did anything. Maximum processor state, maximum frequency and core parking were ignored.
 
-## The one fix that needs admin rights
+## The HDMI sound fix
 
 When Windows audio opens NVIDIA's HDMI sound device, the whole GPU powers up. It opens it whenever sound devices change. On the test laptop this woke the GPU 3 times out of 3, against 0 out of 3 for the laptop's own sound chip.
 
@@ -80,9 +86,13 @@ The fix turns that device off on battery and on when plugged in. Only an adminis
 2. puts a small helper program in `C:\Program Files\GpuSnooze`, a folder only administrators can change
 3. adds a scheduled task, *GpuSnooze HDMI sound*, which runs the helper as SYSTEM at start-up, on plugging in or out, and on waking
 
-All the helper does is run Windows' own `pnputil` on that one device ([source](../helper/Helper.cs)). It keeps a note of what it turned off, and never turns on a device you had disabled yourself. **Undo** on the Check-up page turns the device back on, then removes the task and the folder.
+All the helper does is run Windows' own `pnputil` on that one device ([source](../helper/Helper.cs)). It keeps a note of what it turned off, and never turns on a device you had disabled yourself.
 
-GpuSnooze has to be installed for this fix, not just run from your downloads. It needs Windows 10 version 2004 or later.
+Starting the laptop on battery with that device already off left the card's sound controller on, and the whole card powered: 35 W instead of 9 W. So at start-up on battery the helper checks, and if that has happened it turns the device on for a moment and off again.
+
+**Undo** on the Check-up page turns the device back on, then removes the task and the folder.
+
+BladeBattery has to be installed for this fix, not just run from your downloads. It needs Windows 10 version 2004 or later.
 
 ## Files
 
@@ -95,10 +105,11 @@ Everything is plain text in `%LOCALAPPDATA%\GpuSnooze`.
 | `signals.csv` | the counts behind the verdicts |
 | `apps.csv` | how busy each app usually is in the background, and what a busy core costs |
 | `history.csv` | one line a minute: battery, watts, seconds awake |
+| `usage.csv` | one line a minute on battery: watts, and how busy each app was |
 | `sleeps.csv` | battery used while asleep |
 | `battery-health.csv` | battery wear, once a week |
 | `changes.csv` | changes made with the buttons, and their old values |
-| `gpusnooze.log` | what GpuSnooze itself did |
+| `gpusnooze.log` | what BladeBattery itself did |
 
 ## Uninstalling
 

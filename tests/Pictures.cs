@@ -47,7 +47,8 @@ namespace GpuSnooze
             v.HasGpu = v.HasOtherGpu = v.OnBattery = true;
             v.GpuName = "NVIDIA GeForce RTX 3070 Laptop GPU";
             v.Power = GpuPower.Asleep;
-            v.Pct = 71; v.Watts = 9.2; v.RemainWh = 41.5; v.FullWh = 58.4; v.DesignWh = 61.6; v.Chance = 0.03; v.RefreshNow = 60;
+            v.SaverOn = true;
+            v.Pct = 71; v.Watts = 6.4; v.RemainWh = 41.5; v.FullWh = 58.4; v.DesignWh = 61.6; v.Chance = 0.03; v.RefreshNow = 60;
             v.Rates.AddRange(new int[] { 60, 165 });
             ScreenInfo panel = new ScreenInfo();
             panel.Kind = "internal"; panel.Internal = true;
@@ -55,35 +56,47 @@ namespace GpuSnooze
             v.Suspects.Add(S("app:zoom", "Zoom", 6, 6, Confidence.Likely));
             v.Suspects.Add(S("dev:sound", "A sound device connected or disconnected", 5, 4, Confidence.Likely));
             v.Suspects.Add(S("front:teams", "Teams", 9, 3, Confidence.Possible));
-            List<Minute> minutes = new List<Minute>();
-            for (int i = 24 * 60 * 5; i > 0; i--)
-            {
-                DateTime t = now.AddMinutes(-i);
-                double h = t.TimeOfDay.TotalHours;
-                bool battery = i <= 170 || (i > 1440 && h > 13 && h < 17), awake = r.Next(i <= 170 ? 24 : 40) == 0;
-                if (i > 170 && (h < 8 || h > 23)) continue; // asleep overnight
-                Minute m = new Minute();
-                m.T = t; m.Battery = battery; m.Pct = i <= 170 ? 71 + i * 27 / 170 : 90; m.Watts = battery ? 8.8 + r.NextDouble() * 1.5 + 0.55 * (i / 1440) : double.NaN;
-                if (awake) { m.Wakes = 1; m.AwakeSeconds = 4 + r.Next(12); if (battery) m.Watts += 5; }
-                minutes.Add(m);
-            }
             AddWake(v, now.AddMinutes(-160), 12, 0.11, "Zoom started", null, "Zoom;Windows Defender");
             AddWake(v, now.AddMinutes(-122), 4, 0.07, "A sound device connected or disconnected;A Bluetooth device connected or disconnected", null, "Windows Audio (Windows service)");
             AddWake(v, now.AddMinutes(-100), 12, 0.10, "Zoom started", null, "Zoom");
             AddWake(v, now.AddMinutes(-74), 3, 0.07, "You switched to Teams", "Teams", "Teams;Edge WebView");
             AddWake(v, now.AddMinutes(-40), 12, 0.12, "Zoom started", null, "Zoom");
             AddWake(v, now.AddMinutes(-18), 4, 0.07, "A sound device connected or disconnected", null, "Windows Audio (Windows service)");
-            Monitor.Summarise(v, minutes, null, double.NaN, now);
+
+            const double Quietest = 5.6, PerCore = 2.4;
+            const int Unplugged = 200; // minutes ago
+            List<Minute> minutes = new List<Minute>();
             Costs costs = new Costs();
-            foreach (Minute m in minutes)
+            for (int i = 24 * 60 * 5; i > 0; i--)
             {
-                if (!m.Battery) continue;
-                double busy = Math.Max(0, (m.Watts - (m.AwakeSeconds > 0 ? 5 : 0) - 8.8) / 2);
-                Dictionary<string, double> cores = new Dictionary<string, double>();
-                cores["Google Chrome"] = 0.1 + busy * 0.55; cores["Zoom"] = 0.02 + busy * 0.2; cores["Microsoft Defender"] = 0.01 + busy * 0.1; cores["Windows and services"] = 0.15 + busy * 0.08;
-                costs.Add(m, cores);
+                DateTime t = now.AddMinutes(-i);
+                double h = t.TimeOfDay.TotalHours;
+                bool latest = i <= Unplugged, battery = latest || (i > 1440 && h > 13 && h < 17);
+                if (!latest && (h < 8 || h > 23)) continue; // asleep overnight
+                Minute m = new Minute();
+                m.T = t; m.Battery = battery; m.Pct = latest ? 71 + i * 25 / Unplugged : 90; m.Watts = double.NaN;
+                Wake wake = latest ? v.Wakes.Find(delegate(Wake w) { return Math.Abs((w.Start - t).TotalSeconds) < 1; }) : null;
+                if (wake != null) { m.Wakes = 1; m.AwakeSeconds = wake.AwakeSeconds; }
+                else if (!latest && r.Next(40) == 0) { m.Wakes = 1; m.AwakeSeconds = 4 + r.Next(12); }
+                if (battery)
+                {
+                    // How many processor cores each app kept busy, and what that comes to.
+                    bool call = latest && i <= 100 && i > 76;
+                    double browsing = Math.Max(0, 0.22 + 0.2 * Math.Sin(i / 7.0) + 0.25 * (r.NextDouble() - 0.4));
+                    Dictionary<string, double> cores = new Dictionary<string, double>();
+                    cores["Google Chrome"] = 0.05 + browsing;
+                    cores["Zoom"] = call ? 0.8 + 0.3 * r.NextDouble() : 0.03;
+                    cores["Microsoft Defender"] = 0.01 + (r.Next(12) == 0 ? 0.3 : 0.03 * r.NextDouble());
+                    cores["Windows and services"] = 0.2 + 0.06 * r.NextDouble();
+                    double busy = -0.29;
+                    foreach (double c in cores.Values) busy += c;
+                    m.Watts = Quietest + PerCore * busy + 0.2 * r.NextDouble() + (m.Wakes > 0 ? 4 : 0) + 0.8 * (i / 1440);
+                    if (latest) costs.Add(m, cores);
+                }
+                minutes.Add(m);
             }
-            v.Cost = costs.Since(v.Spell[0].T, 2);
+            Monitor.Summarise(v, minutes, null, double.NaN, now);
+            v.Cost = costs.Since(v.Spell[0].T, PerCore);
             return v;
         }
 
@@ -184,7 +197,10 @@ namespace GpuSnooze
                 View v = Example();
                 foreach (bool dark in new bool[] { false, true }) Popups(dir, dark);
                 foreach (bool dark in new bool[] { false, true })
-                    using (MainForm f = new MainForm(s, new ExampleMonitor(s, v), null, "Razer Blade 16"))
+                {
+                    ExampleMonitor monitor = new ExampleMonitor(s, v);
+                    monitor.Guard.Status = "Keeping apps off it"; // shown only where the block is installed
+                    using (MainForm f = new MainForm(s, monitor, null, "Razer Blade 16"))
                     {
                         f.UseTheme(dark);
                         f.StartPosition = FormStartPosition.Manual;
@@ -202,13 +218,16 @@ namespace GpuSnooze
                         };
                         f.Go("now");
                         f.Show();
+                        Size usual = f.ClientSize;
                         foreach (string page in new string[] { "now", "wakes", "checkup", "saver", "keyboard", "settings" })
                         {
+                            f.ClientSize = new Size(usual.Width, page == "now" ? Theme.S(822) : usual.Height); // tall enough for the graph and what used the power
                             f.Go(page);
                             Settle(500);
                             Save(f, Path.Combine(dir, page + (dark ? "-dark" : "") + ".png"));
                         }
                     }
+                }
             }
             finally { Directory.Delete(data, true); }
             return 0;

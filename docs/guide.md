@@ -1,6 +1,6 @@
 # The guide: longer battery life on an NVIDIA laptop, by hand
 
-Everything GpuSnooze helps with, without GpuSnooze. Do one step at a time, and check whether it helped before moving on.
+Most of what BladeBattery helps with, without BladeBattery. Do one step at a time, and check whether it helped before moving on.
 
 ## 1. See whether the GPU is asleep
 
@@ -13,7 +13,7 @@ Get-PnpDevice -Class Display | Where-Object InstanceId -like 'PCI\VEN_10DE*' | F
 **Don't use `nvidia-smi` for this.** It wakes the GPU, so it always says it's awake.
 
 - **Always awake:** something is holding it. Go to step 2.
-- **Asleep now, but the battery still drains fast:** it may be waking for a few seconds at a time. Run the command every few seconds for a while, or let GpuSnooze watch.
+- **Asleep now, but the battery still drains fast:** it may be waking for a few seconds at a time. Run the command every few seconds for a while, or let BladeBattery watch.
 - **Always asleep:** the GPU isn't your problem. Go to step 7.
 
 ## 2. Check what your screen is plugged into
@@ -40,6 +40,8 @@ Its background service woke the GPU every 30 to 60 seconds on the test laptop.
 If connecting Bluetooth headphones wakes the GPU, this is probably why.
 
 *Device Manager > Sound, video and game controllers*: right-click **NVIDIA High Definition Audio**, then **Disable device**. To undo it, choose **Enable device**.
+
+If you later start the laptop on battery with it disabled, plug in for 15 seconds. Otherwise part of the card can stay powered, which used 35 W instead of 9 W on the test laptop.
 
 You'll lose sound through the NVIDIA HDMI port. The picture still works. Don't disable your laptop's own sound (usually Realtek).
 
